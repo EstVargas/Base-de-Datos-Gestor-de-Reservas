@@ -1,0 +1,65 @@
+# Gestor de Reservas
+
+Plataforma SaaS multiempresa para que Empresas Reservantes reserven tours de Operadoras.
+El plan del MVP, las reglas de negocio y el registro de decisiones están en el documento del plan del proyecto.
+
+## Estructura
+
+| Carpeta | Contenido |
+| --- | --- |
+| `database/` | Scripts del esquema (28 tablas) y datos iniciales. Ver `database/README.md`. |
+| `docs/` | Especificación y modelos (Word y PDF). |
+| `src/backend/` | API en .NET 10 con Clean Architecture. |
+
+Backend:
+
+- `GestorReservas.Domain`: entidades y reglas, sin dependencias.
+- `GestorReservas.Application`: casos de uso e interfaces.
+- `GestorReservas.Infrastructure`: Entity Framework Core sobre el esquema existente, contraseñas y tokens.
+- `GestorReservas.Api`: endpoints REST, JWT y permisos.
+- `tests/GestorReservas.Tests`: pruebas unitarias y de integración contra un SQL Server real en Docker.
+
+## Ejecutar la API en tu computadora
+
+Requisitos: .NET SDK 10 y la base creada según `database/README.md`.
+
+```bash
+cd src/backend
+dotnet user-secrets init --project src/GestorReservas.Api
+dotnet user-secrets set --project src/GestorReservas.Api "ConnectionStrings:GestorReservas" "Server=localhost;Database=GestorReservas;Trusted_Connection=True;TrustServerCertificate=True"
+dotnet user-secrets set --project src/GestorReservas.Api "Jwt:SigningKey" "<una clave larga y aleatoria de al menos 32 caracteres>"
+dotnet user-secrets set --project src/GestorReservas.Api "Bootstrap:SuperAdminEmail" "tu@correo.com"
+dotnet user-secrets set --project src/GestorReservas.Api "Bootstrap:SuperAdminPassword" "<contraseña inicial>"
+dotnet run --project src/GestorReservas.Api
+```
+
+Al arrancar, si no existe ningún Super Administrador, se crea con esos datos. Después se pueden borrar los dos valores `Bootstrap`.
+
+Con la API corriendo, abrir **http://localhost:5135/scalar** en el navegador: lista todos los endpoints y permite probarlos.
+Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección de autenticación (Bearer).
+
+| Área | Rutas |
+| --- | --- |
+| Sesión | `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/me`, `POST /api/me/password` |
+| Empresas y sucursales | `/api/companies`, `/api/companies/{id}/branches`, `/api/branches/{id}` |
+| Usuarios y permisos | `/api/users`, `/api/users/{id}/role`, `/api/users/{id}/permissions/{codigo}` |
+| Alianzas | `/api/alliances` |
+| Tours y horarios | `/api/tours`, `/api/tours/{id}/schedules`, `/api/schedules/{id}`, `/api/schedules/{id}/exceptions` |
+| Disponibilidad | `GET /api/tours/{id}/availability?from=AAAA-MM-DD&to=AAAA-MM-DD` |
+| Reservas | `/api/reservations`, más `/confirm`, `/reject`, `/cancel`, `/complete`, `/no-show` |
+| Salud | `GET /health` |
+
+Flujo mínimo para probar: el Super Admin crea una operadora y una reservante con sus sucursales y usuarios; el administrador de la operadora crea la alianza; el operador crea un tour, le agrega un horario y lo publica (`status` = `ACTIVE`); el agente consulta disponibilidad y reserva; el operador confirma.
+
+## Pruebas
+
+Necesitan Docker (levantan SQL Server Express y ejecutan los scripts reales de `database/`).
+
+```bash
+cd src/backend
+dotnet test
+```
+
+## Licencias
+
+Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial. No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.

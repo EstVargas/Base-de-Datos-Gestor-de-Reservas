@@ -1,0 +1,43 @@
+using GestorReservas.Application.Abstractions;
+using GestorReservas.Application.Alliances;
+using GestorReservas.Application.Auth;
+using GestorReservas.Application.Common;
+using GestorReservas.Application.Companies;
+using GestorReservas.Application.Reservations;
+using GestorReservas.Application.Tours;
+using GestorReservas.Application.Users;
+using GestorReservas.Infrastructure.Persistence;
+using GestorReservas.Infrastructure.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GestorReservas.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
+    {
+        var connectionString = config.GetConnectionString("GestorReservas")
+            ?? throw new InvalidOperationException("ConnectionStrings:GestorReservas is not set.");
+
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+
+        services.Configure<JwtOptions>(config.GetSection(JwtOptions.Section));
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<Catalogs>();
+        services.AddScoped<CompanyService>();
+        services.AddScoped<UserService>();
+        services.AddScoped<AllianceService>();
+        services.AddScoped<TourService>();
+        services.AddScoped<NotificationQueue>();
+        services.AddScoped<ReservationService>();
+        services.AddScoped<SuperAdminBootstrapper>();
+        return services;
+    }
+}
