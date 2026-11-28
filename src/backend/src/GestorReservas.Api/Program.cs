@@ -16,7 +16,7 @@ builder.Services.AddScoped<IRequestInfo, HttpRequestInfo>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer<BearerSecurityTransformer>());
 
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
 builder.Services
@@ -39,7 +39,7 @@ app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.MapScalarApiReference(o => o.WithTitle("Gestor de Reservas API"));
+    app.MapScalarApiReference(o => o.WithTitle("Gestor de Reservas API").AddPreferredSecuritySchemes("Bearer"));
 }
 
 app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
