@@ -5,8 +5,11 @@ SQL Server (Express sirve para producción hasta 10 GB por base de datos).
 ## Orden de ejecución
 
 1. `schema/01_Estados.sql` a `schema/07_Historial.sql`, en orden.
-2. `seed/01_Catalogos.sql`: estados, tipos de empresa, roles, permisos y la matriz rol-permiso. Se puede ejecutar más de una vez.
-3. `schema/99_Validacion.sql`: debe devolver 28 tablas.
+2. `seed/01_Catalogos.sql`: estados, tipos de empresa, roles, permisos y la matriz rol-permiso.
+3. `seed/02_Plantillas.sql`: plantillas de correo para los avisos de reservas (español e inglés).
+4. `schema/99_Validacion.sql`: debe devolver 28 tablas.
+
+Los scripts de `seed/` se pueden ejecutar más de una vez: solo insertan lo que falta.
 
 Si se usa `sqlcmd`, agregar `-I` (activa `QUOTED_IDENTIFIER`, que los índices filtrados necesitan). SSMS ya lo trae activo.
 

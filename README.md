@@ -35,11 +35,21 @@ dotnet run --project src/GestorReservas.Api
 
 Al arrancar, si no existe ningún Super Administrador, se crea con esos datos. Después se pueden borrar los dos valores `Bootstrap`.
 
-- Salud: `GET /health`
-- Documento OpenAPI (solo en Development): `GET /openapi/v1.json`
-- Login: `POST /api/auth/login` con `{ "email": "...", "password": "..." }`
-- Renovar sesión: `POST /api/auth/refresh` con `{ "refreshToken": "..." }`
-- Usuario actual: `GET /api/me`
+Con la API corriendo, abrir **http://localhost:5135/scalar** en el navegador: lista todos los endpoints y permite probarlos.
+Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección de autenticación (Bearer).
+
+| Área | Rutas |
+| --- | --- |
+| Sesión | `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/me`, `POST /api/me/password` |
+| Empresas y sucursales | `/api/companies`, `/api/companies/{id}/branches`, `/api/branches/{id}` |
+| Usuarios y permisos | `/api/users`, `/api/users/{id}/role`, `/api/users/{id}/permissions/{codigo}` |
+| Alianzas | `/api/alliances` |
+| Tours y horarios | `/api/tours`, `/api/tours/{id}/schedules`, `/api/schedules/{id}`, `/api/schedules/{id}/exceptions` |
+| Disponibilidad | `GET /api/tours/{id}/availability?from=AAAA-MM-DD&to=AAAA-MM-DD` |
+| Reservas | `/api/reservations`, más `/confirm`, `/reject`, `/cancel`, `/complete`, `/no-show` |
+| Salud | `GET /health` |
+
+Flujo mínimo para probar: el Super Admin crea una operadora y una reservante con sus sucursales y usuarios; el administrador de la operadora crea la alianza; el operador crea un tour, le agrega un horario y lo publica (`status` = `ACTIVE`); el agente consulta disponibilidad y reserva; el operador confirma.
 
 ## Pruebas
 

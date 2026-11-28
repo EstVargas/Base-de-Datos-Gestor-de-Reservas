@@ -88,7 +88,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.CompanyStatus).WithMany().HasForeignKey(x => x.CompanyStatusId);
             e.HasMany(x => x.Branches).WithOne(x => x.Company).HasForeignKey(x => x.CompanyId);
             SoftDelete(e);
-            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId);
+            // La propia empresa y las que tienen una alianza con ella (para ver nombres de socios).
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
+                || Alliances.Any(a => (a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId)
+                    || (a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId)));
         });
         b.Entity<Branch>(e =>
         {
@@ -96,7 +99,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasKey(x => x.BranchId);
             e.HasOne(x => x.BranchStatus).WithMany().HasForeignKey(x => x.BranchStatusId);
             SoftDelete(e);
-            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId);
+            // La operadora ve las sucursales de sus reservantes aliadas (de dónde viene cada reserva).
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
+                || Alliances.Any(a => a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId));
         });
         b.Entity<Alliance>(e =>
         {
@@ -209,18 +214,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
         {
             e.ToTable("FileAttachment");
             e.HasKey(x => x.FileAttachmentId);
+            e.HasOne<Reservation>().WithMany().HasForeignKey(x => x.ReservationId);
+            e.HasOne<Participant>().WithMany().HasForeignKey(x => x.ParticipantId);
+            e.HasOne<Tour>().WithMany().HasForeignKey(x => x.TourId);
+            e.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId);
             SoftDelete(e);
         });
         b.Entity<ReservationStatusHistory>(e =>
         {
             e.ToTable("ReservationStatusHistory");
             e.HasKey(x => x.ReservationStatusHistoryId);
+            e.HasOne<Reservation>().WithMany().HasForeignKey(x => x.ReservationId);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Reservations.Any(r => r.ReservationId == x.ReservationId));
         });
         b.Entity<PriceHistory>(e =>
         {
             e.ToTable("PriceHistory");
             e.HasKey(x => x.PriceHistoryId);
+            e.HasOne<TourSchedule>().WithMany().HasForeignKey(x => x.TourScheduleId);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || TourSchedules.Any(s => s.TourScheduleId == x.TourScheduleId));
         });
 

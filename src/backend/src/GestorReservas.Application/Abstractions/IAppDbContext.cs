@@ -35,6 +35,8 @@ public interface IAppDbContext
     DbSet<ReservationStatusHistory> ReservationStatusHistories { get; }
     DbSet<PriceHistory> PriceHistories { get; }
 
+    DbSet<T> Set<T>() where T : class;
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

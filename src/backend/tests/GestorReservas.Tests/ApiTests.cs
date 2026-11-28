@@ -1,7 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using GestorReservas.Api.Endpoints;
+using GestorReservas.Application.Common;
+using GestorReservas.Application.Companies;
 using GestorReservas.Application.Abstractions;
 using GestorReservas.Application.Auth;
 using GestorReservas.Domain.Entities;
@@ -66,9 +67,9 @@ public sealed class ApiTests(DatabaseFixture fx)
         Assert.Equal("SUPER_ADMIN", auth.User.Role);
         Assert.Equal(51, auth.User.Permissions.Count);
 
-        var companies = await client.GetFromJsonAsync<List<CompanySummary>>("/api/companies");
-        Assert.Contains(companies!, c => c.CompanyId == fx.Data.CompanyA);
-        Assert.Contains(companies!, c => c.CompanyId == fx.Data.CompanyB);
+        var companies = await client.GetFromJsonAsync<PagedResult<CompanyDto>>("/api/companies?pageSize=200");
+        Assert.Contains(companies!.Items, c => c.CompanyId == fx.Data.CompanyA);
+        Assert.Contains(companies.Items, c => c.CompanyId == fx.Data.CompanyB);
     }
 
     [Fact]
@@ -96,15 +97,16 @@ public sealed class ApiTests(DatabaseFixture fx)
     }
 
     [Fact]
-    public async Task Company_admin_only_sees_their_own_company()
+    public async Task Company_admin_sees_their_company_and_partners_only()
     {
         var (client, _) = await LoginAsync("admin.a@test.local");
 
-        var companies = await client.GetFromJsonAsync<List<CompanySummary>>("/api/companies");
-        var only = Assert.Single(companies!);
-        Assert.Equal(fx.Data.CompanyA, only.CompanyId);
+        var companies = await client.GetFromJsonAsync<PagedResult<CompanyDto>>("/api/companies");
+        Assert.Contains(companies!.Items, c => c.CompanyId == fx.Data.CompanyA);
+        Assert.Contains(companies.Items, c => c.CompanyId == fx.Data.CompanyB); // aliada
+        Assert.DoesNotContain(companies.Items, c => c.CompanyId == fx.Data.CompanyC);
 
-        var other = await client.GetAsync($"/api/companies/{fx.Data.CompanyB}");
+        var other = await client.GetAsync($"/api/companies/{fx.Data.CompanyC}");
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
     }
 

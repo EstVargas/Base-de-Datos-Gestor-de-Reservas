@@ -1,5 +1,11 @@
 using GestorReservas.Application.Abstractions;
+using GestorReservas.Application.Alliances;
 using GestorReservas.Application.Auth;
+using GestorReservas.Application.Common;
+using GestorReservas.Application.Companies;
+using GestorReservas.Application.Reservations;
+using GestorReservas.Application.Tours;
+using GestorReservas.Application.Users;
 using GestorReservas.Infrastructure.Persistence;
 using GestorReservas.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +28,15 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<AuthService>();
+        services.AddScoped<Catalogs>();
+        services.AddScoped<CompanyService>();
+        services.AddScoped<UserService>();
+        services.AddScoped<AllianceService>();
+        services.AddScoped<TourService>();
+        services.AddScoped<NotificationQueue>();
+        services.AddScoped<ReservationService>();
         services.AddScoped<SuperAdminBootstrapper>();
         return services;
     }
