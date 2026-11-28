@@ -93,7 +93,8 @@ BEGIN
             REFERENCES dbo.TourSchedule (TourScheduleId) ON DELETE NO ACTION,
         CONSTRAINT UX_OperationCalendar_TourScheduleId UNIQUE (TourScheduleId),
         CONSTRAINT CK_OperationCalendar_AtLeastOneDay CHECK (
-            Monday + Tuesday + Wednesday + Thursday + Friday + Saturday + Sunday >= 1
+            CAST(Monday AS INT) + CAST(Tuesday AS INT) + CAST(Wednesday AS INT) + CAST(Thursday AS INT)
+            + CAST(Friday AS INT) + CAST(Saturday AS INT) + CAST(Sunday AS INT) >= 1
         )
     );
 END
