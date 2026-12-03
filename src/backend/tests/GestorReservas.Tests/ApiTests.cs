@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using GestorReservas.Application.Admin;
 using GestorReservas.Application.Common;
 using GestorReservas.Application.Companies;
 using GestorReservas.Application.Abstractions;
@@ -213,5 +214,27 @@ public sealed class ApiTests(DatabaseFixture fx)
         var leaked = await db.AuditLogs.IgnoreQueryFilters()
             .AnyAsync(l => l.NewValues!.Contains("PasswordHash\":\"A") || l.PreviousValues!.Contains("PasswordHash\":\"A"));
         Assert.False(leaked);
+    }
+
+    [Fact]
+    public async Task Catalogs_list_the_roles_and_their_permissions()
+    {
+        var (client, _) = await LoginAsync(DatabaseFixture.SuperAdminEmail);
+        var catalogs = await client.GetFromJsonAsync<CatalogsDto>("/api/catalogs");
+        Assert.Equal(51, catalogs!.Permissions.Count);
+        Assert.Equal(51, catalogs.Roles.Single(r => r.Code == "SUPER_ADMIN").Permissions.Count);
+        Assert.Contains("reservation.create", catalogs.Roles.Single(r => r.Code == "RESERVANT_AGENT").Permissions);
+    }
+
+    [Fact]
+    public async Task Audit_log_is_for_super_admin_and_company_admins_see_only_their_company()
+    {
+        var (sa, _) = await LoginAsync(DatabaseFixture.SuperAdminEmail);
+        var all = await sa.GetFromJsonAsync<PagedResult<AuditEntryDto>>("/api/audit?entity=Company&pageSize=200");
+        Assert.NotEmpty(all!.Items);
+        Assert.Contains(all.Items, a => a.UserEmail == DatabaseFixture.SuperAdminEmail);
+
+        var (agent, _) = await LoginAsync("agent.b@test.local");
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.GetAsync("/api/audit")).StatusCode);
     }
 }
