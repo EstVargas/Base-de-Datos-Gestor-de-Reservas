@@ -1,0 +1,303 @@
+// Tipos que reflejan los contratos de la API (src/backend/src/GestorReservas.Application).
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface UserProfile {
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  companyId: string | null;
+  branchId: string | null;
+  permissions: string[];
+}
+
+export interface TokenPair {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+}
+
+export interface AuthResult {
+  tokens: TokenPair;
+  user: UserProfile;
+}
+
+export interface Company {
+  companyId: string;
+  code: string;
+  legalName: string;
+  commercialName: string;
+  type: 'OPERATOR' | 'RESERVANT';
+  status: string;
+  taxIdentification: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  countryCode: string;
+  currencyCode: string;
+  timeZoneId: string;
+}
+
+export type CompanyInput = Omit<Company, 'companyId' | 'status'>;
+
+export interface CompanyOption {
+  companyId: string;
+  commercialName: string;
+  type: string;
+}
+
+export interface Branch {
+  branchId: string;
+  companyId: string;
+  code: string;
+  name: string;
+  status: string;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  countryCode: string;
+  timeZoneId: string;
+}
+
+export type BranchInput = Omit<Branch, 'branchId' | 'companyId' | 'status'>;
+
+export interface Alliance {
+  allianceId: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  reservantCompanyId: string;
+  reservantName: string;
+  status: string;
+  commissionType: 'PERCENTAGE' | 'FIXED';
+  commissionValue: number;
+  currencyCode: string;
+  startDate: string;
+  endDate: string;
+  notes: string | null;
+}
+
+export interface AllianceInput {
+  operatorCompanyId: string | null;
+  reservantCompanyId: string;
+  commissionType: string;
+  commissionValue: number;
+  currencyCode: string;
+  startDate: string;
+  endDate: string;
+  notes: string | null;
+}
+
+export interface User {
+  userId: string;
+  companyId: string | null;
+  branchId: string | null;
+  role: string;
+  status: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  lastLoginAt: string | null;
+  lockedUntil: string | null;
+}
+
+export interface PermissionException {
+  code: string;
+  isGranted: boolean;
+  expiresAt: string | null;
+  reason: string | null;
+  grantedAt: string;
+  revokedAt: string | null;
+}
+
+export interface UserPermissions {
+  userId: string;
+  role: string;
+  effective: string[];
+  exceptions: PermissionException[];
+}
+
+export interface ScheduleDays {
+  monday: boolean;
+  tuesday: boolean;
+  wednesday: boolean;
+  thursday: boolean;
+  friday: boolean;
+  saturday: boolean;
+  sunday: boolean;
+}
+
+export interface Schedule {
+  tourScheduleId: string;
+  tourId: string;
+  startTime: string;
+  capacity: number;
+  price: number;
+  currencyCode: string;
+  status: string;
+  days: ScheduleDays;
+}
+
+export interface ScheduleInput {
+  startTime: string;
+  capacity: number;
+  price: number;
+  currencyCode: string;
+  days: ScheduleDays;
+  priceChangeReason?: string | null;
+}
+
+export interface TourSummary {
+  tourId: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  code: string;
+  name: string;
+  durationMinutes: number;
+  status: string;
+}
+
+export interface Tour extends TourSummary {
+  timeZoneId: string;
+  description: string | null;
+  restrictions: string | null;
+  recommendations: string | null;
+  schedules: Schedule[];
+}
+
+export interface TourInput {
+  operatorCompanyId: string | null;
+  code: string;
+  name: string;
+  description: string | null;
+  durationMinutes: number;
+  restrictions: string | null;
+  recommendations: string | null;
+}
+
+export interface CalendarException {
+  operationCalendarExceptionId: string;
+  date: string;
+  type: 'BLOCKED' | 'HOLIDAY' | 'SUSPENDED';
+  reason: string | null;
+}
+
+export interface Availability {
+  tourScheduleId: string;
+  date: string;
+  startTime: string;
+  capacity: number;
+  held: number;
+  available: number;
+  price: number;
+  currencyCode: string;
+  bookable: boolean;
+  reason: string | null;
+}
+
+export interface Participant {
+  participantId?: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+}
+
+export interface StatusHistory {
+  previousStatus: string | null;
+  newStatus: string;
+  changedAt: string;
+  changedBy: string;
+  notes: string | null;
+}
+
+export interface ReservationSummary {
+  reservationId: string;
+  status: string;
+  tourDate: string;
+  startTime: string;
+  tourId: string;
+  tourName: string;
+  operatorName: string;
+  reservantName: string;
+  branchName: string;
+  numberOfParticipants: number;
+  totalPrice: number;
+  currencyCode: string;
+  createdAt: string;
+}
+
+export interface Reservation {
+  reservationId: string;
+  status: string;
+  allianceId: string;
+  tourId: string;
+  tourName: string;
+  tourScheduleId: string;
+  tourDate: string;
+  startTime: string;
+  timeZoneId: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  reservantCompanyId: string;
+  reservantName: string;
+  branchId: string;
+  branchName: string;
+  numberOfParticipants: number;
+  unitPrice: number;
+  totalPrice: number;
+  currencyCode: string;
+  commissionType: string;
+  commissionValue: number;
+  commissionAmount: number;
+  commissionCurrencyCode: string;
+  confirmationDate: string | null;
+  cancellationDate: string | null;
+  cancellationReason: string | null;
+  createdAt: string;
+  canModify: boolean;
+  participants: Participant[];
+  history: StatusHistory[];
+}
+
+export interface Role {
+  code: string;
+  name: string;
+  description: string | null;
+  permissions: string[];
+}
+
+export interface Permission {
+  code: string;
+  module: string;
+  name: string;
+  description: string | null;
+}
+
+export interface Catalogs {
+  roles: Role[];
+  permissions: Permission[];
+}
+
+export interface AuditEntry {
+  auditLogId: string;
+  occurredAt: string;
+  userId: string | null;
+  userEmail: string | null;
+  companyId: string | null;
+  action: string;
+  entityName: string;
+  recordId: string;
+  previousValues: string | null;
+  newValues: string | null;
+  ipAddress: string | null;
+}
