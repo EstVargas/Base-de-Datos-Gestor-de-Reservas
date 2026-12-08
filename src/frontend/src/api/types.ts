@@ -50,6 +50,15 @@ export interface Company {
 
 export type CompanyInput = Omit<Company, 'companyId' | 'status'>;
 
+export interface BillingRow {
+  month: string;
+  companyId: string;
+  companyName: string;
+  companyType: string;
+  confirmedReservations: number;
+  participants: number;
+}
+
 export interface CompanyOption {
   companyId: string;
   commercialName: string;

@@ -36,6 +36,8 @@ public static class DependencyInjection
         services.AddScoped<AllianceService>();
         services.AddScoped<TourService>();
         services.AddScoped<NotificationQueue>();
+        services.AddScoped<GestorReservas.Application.Notifications.NotificationDispatcher>();
+        services.AddSingleton<GestorReservas.Application.Notifications.INotificationSender, Notifications.LogNotificationSender>();
         services.AddScoped<ReservationService>();
         services.AddScoped<GestorReservas.Application.Admin.AdminService>();
         services.AddScoped<SuperAdminBootstrapper>();

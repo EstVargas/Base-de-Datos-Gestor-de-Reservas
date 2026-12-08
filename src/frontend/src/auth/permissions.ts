@@ -34,4 +34,5 @@ export const P = {
   reservationComplete: 'reservation.complete',
   reservationNoshow: 'reservation.noshow',
   auditView: 'audit.view',
+  reportSales: 'report.sales',
 } as const;

@@ -15,7 +15,8 @@
     "audit": "Audit log",
     "account": "My account",
     "logout": "Log out",
-    "menu": "Menu"
+    "menu": "Menu",
+    "billing": "Billing"
   },
   "common": {
     "loading": "Loading…",
@@ -392,5 +393,14 @@
     "report": "Reports",
     "audit": "Audit",
     "settings": "Settings"
+  },
+  "billing": {
+    "subtitle": "Confirmed reservations per company and month, by tour date. Each reservation counts for the operator and for the reservant.",
+    "year": "Year",
+    "company": "Company",
+    "type": "Type",
+    "reservations": "Confirmed reservations",
+    "participants": "People",
+    "empty": "No confirmed reservations this year."
   }
 }

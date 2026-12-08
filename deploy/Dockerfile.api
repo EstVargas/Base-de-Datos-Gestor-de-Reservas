@@ -1,0 +1,14 @@
+# API de .NET 10. Se compila dentro de Docker: el servidor no necesita tener .NET instalado.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/backend/ .
+RUN dotnet publish src/GestorReservas.Api/GestorReservas.Api.csproj -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    ASPNETCORE_ENVIRONMENT=Production
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "GestorReservas.Api.dll"]

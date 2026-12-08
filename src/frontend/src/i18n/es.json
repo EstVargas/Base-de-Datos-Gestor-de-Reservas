@@ -15,7 +15,8 @@
     "audit": "Bitácora",
     "account": "Mi cuenta",
     "logout": "Salir",
-    "menu": "Menú"
+    "menu": "Menú",
+    "billing": "Facturación"
   },
   "common": {
     "loading": "Cargando…",
@@ -392,5 +393,14 @@
     "report": "Reportes",
     "audit": "Bitácora",
     "settings": "Configuración"
+  },
+  "billing": {
+    "subtitle": "Reservas confirmadas por empresa y por mes, según la fecha del tour. Cada reserva cuenta para la operadora y para la reservante.",
+    "year": "Año",
+    "company": "Empresa",
+    "type": "Tipo",
+    "reservations": "Reservas confirmadas",
+    "participants": "Personas",
+    "empty": "No hay reservas confirmadas en este año."
   }
 }

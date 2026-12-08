@@ -14,5 +14,8 @@ public static class AdminEndpoints
         app.MapGet("/api/audit", (string? entity, DateOnly? from, DateOnly? to, int? page, int? pageSize, AdminService s, CancellationToken ct) =>
             s.AuditAsync(entity, from, to, new PageQuery(page ?? 1, pageSize ?? 50), ct))
             .RequirePermission(Permissions.AuditView).WithTags("Admin");
+        app.MapGet("/api/billing", (int? year, AdminService s, CancellationToken ct) =>
+            s.BillingAsync(year ?? DateTime.UtcNow.Year, ct))
+            .RequirePermission(Permissions.ReportSales).WithTags("Admin");
     }
 }
