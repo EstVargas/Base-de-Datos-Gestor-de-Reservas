@@ -15,6 +15,8 @@ export interface UserProfile {
   role: string;
   companyId: string | null;
   branchId: string | null;
+  /** OPERATOR o RESERVANT; null para el Super Admin. */
+  companyType: 'OPERATOR' | 'RESERVANT' | null;
   permissions: string[];
 }
 

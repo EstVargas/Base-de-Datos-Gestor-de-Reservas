@@ -42,6 +42,7 @@ public sealed record UserProfile(
     string Role,
     Guid? CompanyId,
     Guid? BranchId,
+    string? CompanyType,
     IReadOnlyCollection<string> Permissions);
 
 public enum AuthError { InvalidCredentials, LockedOut, Inactive, InvalidToken }

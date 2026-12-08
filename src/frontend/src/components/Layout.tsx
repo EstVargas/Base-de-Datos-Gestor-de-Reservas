@@ -18,7 +18,8 @@ export function useNavItems(): NavItem[] {
   // El menú sale de los permisos: si cambia un permiso, cambia el menú sin tocar código.
   return [
     { to: '/', label: t('nav.home'), show: true, end: true },
-    { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) },
+    // Solo reserva una empresa reservante (o el Super Admin, que elige la empresa).
+    { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) && (isSuperAdmin || user?.companyType === 'RESERVANT') },
     { to: '/reservations', label: t('nav.reservations'), show: can(P.reservationView) },
     // Gestión de tours: para quien crea o mantiene tours. Los agentes buscan tours desde Reservar.
     { to: '/tours', label: t('nav.tours'), show: can(P.tourCreate) || can(P.tourUpdate) || can(P.scheduleCreate) || (isSuperAdmin && can(P.tourView)) },

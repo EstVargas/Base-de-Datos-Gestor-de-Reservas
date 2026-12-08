@@ -294,7 +294,11 @@
     "tooMany_one": "Solo queda {{count}} cupo.",
     "tooMany_other": "Como máximo {{count}} participantes.",
     "submit": "Enviar reserva",
-    "created": "Reserva enviada. La operadora debe confirmarla."
+    "created": "Reserva enviada. La operadora debe confirmarla.",
+    "company": "Empresa reservante",
+    "branch": "Sucursal que reserva",
+    "noBranches": "Esta empresa no tiene sucursales activas.",
+    "pickBranch": "Elija la sucursal desde la que se hace la reserva."
   },
   "availability": {
     "full": "Lleno",

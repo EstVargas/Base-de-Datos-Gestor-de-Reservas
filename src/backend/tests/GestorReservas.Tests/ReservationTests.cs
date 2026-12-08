@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using GestorReservas.Application.Alliances;
+using GestorReservas.Application.Auth;
 using GestorReservas.Application.Common;
 using GestorReservas.Application.Reservations;
 using GestorReservas.Application.Tours;
@@ -315,6 +316,24 @@ public sealed class ReservationTests(DatabaseFixture fx) : IAsyncLifetime
         var adminB = await fx.ClientAsync("admin.b@test.local");
         var edit = await adminB.PostAsJsonAsync($"/api/tours/{fx.Data.TourId}/schedules", new ScheduleRequest("10:00", 5, 1m, "USD", EveryDay));
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reservant_admin_books_by_picking_a_branch_but_operator_admin_cannot()
+    {
+        var s = await fx.NewScheduleAsync(capacity: 10);
+        var adminB = await fx.ClientAsync("admin.b@test.local");
+        await AssertProblem(await BookAsync(adminB, s.TourScheduleId, InTwoWeeks, 1), HttpStatusCode.BadRequest, "validation");
+        var created = await BookAsync(adminB, s.TourScheduleId, InTwoWeeks, 2, fx.Data.BranchB1);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var r = (await created.Content.ReadFromJsonAsync<ReservationDto>())!;
+        (await adminB.PostAsJsonAsync($"/api/reservations/{r.ReservationId}/cancel", new ReasonRequest("Prueba"))).EnsureSuccessStatusCode();
+
+        var adminA = await fx.ClientAsync("admin.a@test.local");
+        await AssertProblem(await BookAsync(adminA, s.TourScheduleId, InTwoWeeks, 1, fx.Data.BranchA1), (HttpStatusCode)422, "not_a_reservant");
+
+        var me = await adminB.GetFromJsonAsync<UserProfile>("/api/me");
+        Assert.Equal("RESERVANT", me!.CompanyType);
     }
 
     [Fact]

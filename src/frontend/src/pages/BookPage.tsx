@@ -1,13 +1,73 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Availability, Paged, Participant, Reservation, Tour, TourSummary } from '../api/types';
-import { Button, Card, Empty, ErrorBanner, Loading, PageHeader } from '../components/ui';
+import type { Availability, Branch, Paged, Participant, Reservation, Tour, TourSummary } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
+import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader } from '../components/ui';
 import { ParticipantsForm } from '../components/forms/ParticipantsForm';
 import { addDays, today, useFormat } from '../lib/format';
 import { formatDuration } from './ToursPage';
+import { useCompanies } from './UsersPage';
+
+/**
+ * Cada reserva sale de una sucursal reservante (spec 2.6). El agente ya tiene la suya; el administrador
+ * de la empresa elige una sucursal, y el Super Admin elige también la empresa.
+ */
+function BranchPicker({ value, onChange }: { value: string; onChange: (branchId: string) => void }) {
+  const { t } = useTranslation();
+  const { user, isSuperAdmin } = useAuth();
+  const [companyId, setCompanyId] = useState(user?.companyId ?? '');
+  const companies = useCompanies(isSuperAdmin);
+  const reservants = (companies.data ?? []).filter((c) => c.type === 'RESERVANT' && c.status === 'ACTIVE');
+  const branches = useQuery({
+    queryKey: ['branches', companyId],
+    queryFn: () => api.get<Branch[]>(`/api/companies/${companyId}/branches`),
+    enabled: !!companyId,
+    select: (d) => d.filter((b) => b.status === 'ACTIVE'),
+  });
+  const list = branches.data ?? [];
+  const only = list.length === 1 ? list[0].branchId : '';
+
+  // Con una sola sucursal activa se elige sola.
+  useEffect(() => {
+    if (only && value !== only) onChange(only);
+  }, [only, value, onChange]);
+
+  return (
+    <div className="form-grid">
+      {isSuperAdmin ? (
+        <Field label={t('booking.company')}>
+          <select
+            value={companyId}
+            onChange={(e) => {
+              setCompanyId(e.target.value);
+              onChange('');
+            }}
+          >
+            <option value="">{t('common.choose')}</option>
+            {reservants.map((c) => (
+              <option key={c.companyId} value={c.companyId}>
+                {c.commercialName}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      <Field label={t('booking.branch')} hint={companyId && branches.isSuccess && list.length === 0 ? t('booking.noBranches') : undefined}>
+        <select value={value} onChange={(e) => onChange(e.target.value)} disabled={!companyId}>
+          <option value="">{t('common.choose')}</option>
+          {list.map((b) => (
+            <option key={b.branchId} value={b.branchId}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  );
+}
 
 /** Paso 1: el agente busca un tour publicado. */
 export function BookPage() {
@@ -57,6 +117,10 @@ export function BookTourPage() {
   const [from, setFrom] = useState(today());
   const [slot, setSlot] = useState<Availability | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const { user } = useAuth();
+  const needsBranch = !user?.branchId;
+  const [branchId, setBranchId] = useState('');
+  const [branchMissing, setBranchMissing] = useState(false);
   const days = 14;
 
   const tour = useQuery({ queryKey: ['tour', tourId], queryFn: () => api.get<Tour>(`/api/tours/${tourId}`) });
@@ -75,10 +139,15 @@ export function BookTourPage() {
   const book = async (participants: Participant[]) => {
     if (!slot) return;
     setError(null);
+    if (needsBranch && !branchId) {
+      setBranchMissing(true);
+      return;
+    }
     try {
       const r = await api.post<Reservation>('/api/reservations', {
         tourScheduleId: slot.tourScheduleId,
         tourDate: slot.date,
+        branchId: needsBranch ? branchId : null,
         participants,
       });
       qc.invalidateQueries({ queryKey: ['availability', tourId] });
@@ -179,6 +248,22 @@ export function BookTourPage() {
             <strong>{fmt.date(slot.date)}</strong> · {slot.startTime} · {t('booking.seatsLeft', { count: slot.available })} ·{' '}
             {t('booking.pricePerPerson', { price: fmt.money(slot.price, slot.currencyCode) })}
           </div>
+          {needsBranch ? (
+            <>
+              <BranchPicker
+                value={branchId}
+                onChange={(id) => {
+                  setBranchId(id);
+                  if (id) setBranchMissing(false);
+                }}
+              />
+              {branchMissing ? (
+                <p className="field-error" role="alert">
+                  {t('booking.pickBranch')}
+                </p>
+              ) : null}
+            </>
+          ) : null}
           <ErrorBanner error={error} />
           <ParticipantsForm
             maxSeats={slot.available}

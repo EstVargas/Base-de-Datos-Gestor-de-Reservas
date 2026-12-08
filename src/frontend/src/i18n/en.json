@@ -294,7 +294,11 @@
     "tooMany_one": "Only {{count}} seat is left.",
     "tooMany_other": "At most {{count}} participants.",
     "submit": "Send booking",
-    "created": "Booking sent. The operator needs to confirm it."
+    "created": "Booking sent. The operator needs to confirm it.",
+    "company": "Booking company",
+    "branch": "Booking branch",
+    "noBranches": "This company has no active branches.",
+    "pickBranch": "Pick the branch this reservation is made from."
   },
   "availability": {
     "full": "Full",

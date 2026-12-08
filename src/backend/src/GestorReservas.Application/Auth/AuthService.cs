@@ -92,6 +92,12 @@ public sealed class AuthService(IAppDbContext db, IPasswordHasher hasher, IToken
         return PermissionResolver.Resolve(rolePermissions, exceptions, clock.UtcNow);
     }
 
+    /// <summary>OPERATOR o RESERVANT; null para el Super Admin. La web lo usa para mostrar u ocultar Reservar.</summary>
+    public async Task<string?> GetCompanyTypeAsync(User user, CancellationToken ct) =>
+        user.CompanyId is null ? null
+            : await db.Companies.IgnoreQueryFilters([QueryFilters.Tenant])
+                .Where(c => c.CompanyId == user.CompanyId).Select(c => c.CompanyType!.Code).FirstOrDefaultAsync(ct);
+
     public static long PasswordStamp(User user) => (user.PasswordChangedAt ?? user.CreatedAt).Ticks;
 
     private async Task<AuthResult> BuildResultAsync(User user, CancellationToken ct)
@@ -102,7 +108,7 @@ public sealed class AuthService(IAppDbContext db, IPasswordHasher hasher, IToken
             user.UserId, user.CompanyId, user.BranchId, roleCode, user.Email, permissions, PasswordStamp(user)));
         var profile = new UserProfile(
             user.UserId, user.Email, user.FirstName, user.LastName, roleCode, user.CompanyId, user.BranchId,
-            permissions.OrderBy(p => p).ToList());
+            await GetCompanyTypeAsync(user, ct), permissions.OrderBy(p => p).ToList());
         return new AuthResult(pair, profile);
     }
 }

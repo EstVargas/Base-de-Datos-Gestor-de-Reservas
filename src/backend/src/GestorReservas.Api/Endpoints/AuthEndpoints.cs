@@ -30,7 +30,7 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             var permissions = await service.GetEffectivePermissionsAsync(user, ct);
             return Results.Ok(new UserProfile(user.UserId, user.Email, user.FirstName, user.LastName, user.Role?.Code ?? "",
-                user.CompanyId, user.BranchId, permissions.OrderBy(p => p).ToList()));
+                user.CompanyId, user.BranchId, await service.GetCompanyTypeAsync(user, ct), permissions.OrderBy(p => p).ToList()));
         }).RequireAuthorization().WithTags("Auth");
     }
 
