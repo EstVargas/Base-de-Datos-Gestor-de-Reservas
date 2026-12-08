@@ -1,0 +1,254 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { api } from '../api/client';
+import type { Alliance, AllianceInput, CompanyOption } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
+import { P } from '../auth/permissions';
+import { Button, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, StatusChanger } from '../components/ui';
+import { CurrencyInput } from '../components/inputs';
+import { applyServerErrors } from '../lib/forms';
+import { addDays, today, useFormat } from '../lib/format';
+import { currency } from '../lib/validation';
+
+export function AlliancesPage() {
+  const { t } = useTranslation();
+  const { can, isSuperAdmin, user } = useAuth();
+  const fmt = useFormat();
+  const qc = useQueryClient();
+  const [status, setStatus] = useState('');
+  const [form, setForm] = useState<Alliance | 'new' | null>(null);
+
+  const list = useQuery({
+    queryKey: ['alliances', status],
+    queryFn: () => api.get<Alliance[]>('/api/alliances', { status }),
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['alliances'] });
+  const canManage = (a?: Alliance) =>
+    can(P.companyUpdate) && (isSuperAdmin || !a || a.operatorCompanyId === user?.companyId);
+  // Solo la operadora (o el Super Admin) crea alianzas.
+  const canCreate = can(P.companyUpdate) && (isSuperAdmin || user?.companyId != null);
+
+  return (
+    <>
+      <PageHeader
+        title={t('nav.alliances')}
+        subtitle={t('alliance.subtitle')}
+        actions={
+          canCreate ? (
+            <Button variant="primary" onClick={() => setForm('new')}>
+              + {t('alliance.new')}
+            </Button>
+          ) : null
+        }
+      />
+      <div className="filters">
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">{t('common.allStatuses')}</option>
+          {['ACTIVE', 'SUSPENDED', 'FINISHED'].map((s) => (
+            <option key={s} value={s}>
+              {t(`status.${s}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <ErrorBanner error={list.error} />
+      {list.isPending ? (
+        <Loading />
+      ) : (
+        <DataTable
+          rows={list.data ?? []}
+          rowKey={(a) => a.allianceId}
+          empty={t('alliance.empty')}
+          columns={[
+            { header: t('companyType.OPERATOR'), cell: (a) => <strong>{a.operatorName}</strong> },
+            { header: t('companyType.RESERVANT'), cell: (a) => a.reservantName },
+            {
+              header: t('alliance.commission'),
+              cell: (a) =>
+                a.commissionType === 'PERCENTAGE'
+                  ? `${a.commissionValue}%`
+                  : t('alliance.perPerson', { amount: fmt.money(a.commissionValue, a.currencyCode) }),
+            },
+            { header: t('alliance.validity'), cell: (a) => `${fmt.date(a.startDate)} – ${fmt.date(a.endDate)}` },
+            {
+              header: t('common.status'),
+              cell: (a) => (
+                <StatusChanger
+                  current={a.status}
+                  options={['ACTIVE', 'SUSPENDED', 'FINISHED']}
+                  disabled={!canManage(a)}
+                  onChange={async (s) => {
+                    await api.post(`/api/alliances/${a.allianceId}/status`, { status: s });
+                    refresh();
+                  }}
+                />
+              ),
+            },
+            {
+              header: '',
+              className: 'actions-cell',
+              cell: (a) =>
+                canManage(a) ? (
+                  <Button variant="ghost" onClick={() => setForm(a)}>
+                    {t('common.edit')}
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+      )}
+      <Modal title={form === 'new' ? t('alliance.new') : t('alliance.edit')} open={form !== null} onClose={() => setForm(null)}>
+        {form !== null ? (
+          <AllianceForm
+            initial={form === 'new' ? undefined : form}
+            onDone={() => {
+              refresh();
+              setForm(null);
+            }}
+            onCancel={() => setForm(null)}
+          />
+        ) : null}
+      </Modal>
+    </>
+  );
+}
+
+function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const { isSuperAdmin } = useAuth();
+  const [error, setError] = useState<unknown>(null);
+
+  const operators = useQuery({
+    queryKey: ['directory', 'OPERATOR'],
+    queryFn: () => api.get<CompanyOption[]>('/api/companies/directory', { type: 'OPERATOR' }),
+    enabled: isSuperAdmin,
+  });
+  const reservants = useQuery({
+    queryKey: ['directory', 'RESERVANT'],
+    queryFn: () => api.get<CompanyOption[]>('/api/companies/directory', { type: 'RESERVANT' }),
+  });
+
+  const schema = z
+    .object({
+      operatorCompanyId: isSuperAdmin ? z.string().min(1, t('validation.required')) : z.string().optional(),
+      reservantCompanyId: z.string().min(1, t('validation.required')),
+      commissionType: z.enum(['PERCENTAGE', 'FIXED']),
+      commissionValue: z.coerce.number<string>().min(0, t('validation.notNegative')),
+      currencyCode: currency(t),
+      startDate: z.string().min(1, t('validation.required')),
+      endDate: z.string().min(1, t('validation.required')),
+      notes: z.string().optional(),
+    })
+    .refine((v) => v.commissionType !== 'PERCENTAGE' || v.commissionValue <= 100, {
+      path: ['commissionValue'],
+      message: t('validation.max100'),
+    })
+    .refine((v) => v.startDate <= v.endDate, { path: ['endDate'], message: t('validation.endAfterStart') });
+  type In = z.input<typeof schema>;
+  type Out = z.output<typeof schema>;
+
+  const { register, handleSubmit, formState, watch, setError: setFieldError } = useForm<In, unknown, Out>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      operatorCompanyId: initial?.operatorCompanyId ?? '',
+      reservantCompanyId: initial?.reservantCompanyId ?? '',
+      commissionType: initial?.commissionType ?? 'PERCENTAGE',
+      commissionValue: String(initial?.commissionValue ?? 10),
+      currencyCode: initial?.currencyCode ?? 'USD',
+      startDate: initial?.startDate ?? today(),
+      endDate: initial?.endDate ?? addDays(today(), 364),
+      notes: initial?.notes ?? '',
+    },
+  });
+  const e = formState.errors;
+  const type = watch('commissionType');
+
+  const save = useMutation({
+    mutationFn: (v: AllianceInput) =>
+      initial ? api.put<Alliance>(`/api/alliances/${initial.allianceId}`, v) : api.post<Alliance>('/api/alliances', v),
+  });
+
+  const submit = handleSubmit(async (v) => {
+    setError(null);
+    try {
+      await save.mutateAsync({
+        operatorCompanyId: v.operatorCompanyId || null,
+        reservantCompanyId: v.reservantCompanyId,
+        commissionType: v.commissionType,
+        commissionValue: v.commissionValue,
+        currencyCode: v.currencyCode.toUpperCase(),
+        startDate: v.startDate,
+        endDate: v.endDate,
+        notes: v.notes || null,
+      });
+      onDone();
+    } catch (err) {
+      if (!applyServerErrors(err, setFieldError, Object.keys(schema.shape))) setError(err);
+    }
+  });
+
+  return (
+    <form onSubmit={submit} noValidate className="form">
+      <ErrorBanner error={error} />
+      <div className="form-grid">
+        {isSuperAdmin ? (
+          <Field label={t('companyType.OPERATOR')} error={e.operatorCompanyId?.message}>
+            <select {...register('operatorCompanyId')}>
+              <option value="">{t('common.choose')}</option>
+              {(operators.data ?? []).map((c) => (
+                <option key={c.companyId} value={c.companyId}>
+                  {c.commercialName}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+        <Field label={t('companyType.RESERVANT')} error={e.reservantCompanyId?.message}>
+          <select {...register('reservantCompanyId')}>
+            <option value="">{t('common.choose')}</option>
+            {(reservants.data ?? []).map((c) => (
+              <option key={c.companyId} value={c.companyId}>
+                {c.commercialName}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t('alliance.commissionType')} error={e.commissionType?.message}>
+          <select {...register('commissionType')}>
+            <option value="PERCENTAGE">{t('alliance.PERCENTAGE')}</option>
+            <option value="FIXED">{t('alliance.FIXED')}</option>
+          </select>
+        </Field>
+        <Field
+          label={type === 'PERCENTAGE' ? t('alliance.percent') : t('alliance.amountPerPerson')}
+          error={e.commissionValue?.message}
+        >
+          <input type="number" step="0.01" min="0" inputMode="decimal" {...register('commissionValue')} />
+        </Field>
+        <Field label={t('common.currency')} error={e.currencyCode?.message}>
+          <CurrencyInput {...register('currencyCode')} />
+        </Field>
+        <span />
+        <Field label={t('alliance.startDate')} error={e.startDate?.message}>
+          <input type="date" {...register('startDate')} />
+        </Field>
+        <Field label={t('alliance.endDate')} error={e.endDate?.message}>
+          <input type="date" {...register('endDate')} />
+        </Field>
+        <Field label={t('common.notes')} error={e.notes?.message} wide>
+          <textarea rows={2} {...register('notes')} />
+        </Field>
+      </div>
+      <div className="form-actions">
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button type="submit" variant="primary" busy={formState.isSubmitting}>
+          {t('common.save')}
+        </Button>
+      </div>
+    </form>
+  );
+}

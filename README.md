@@ -10,6 +10,7 @@ El plan del MVP, las reglas de negocio y el registro de decisiones están en el 
 | `database/` | Scripts del esquema (28 tablas) y datos iniciales. Ver `database/README.md`. |
 | `docs/` | Especificación y modelos (Word y PDF). |
 | `src/backend/` | API en .NET 10 con Clean Architecture. |
+| `src/frontend/` | Aplicación web en React y TypeScript (español e inglés). |
 
 Backend:
 
@@ -47,9 +48,26 @@ Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección
 | Tours y horarios | `/api/tours`, `/api/tours/{id}/schedules`, `/api/schedules/{id}`, `/api/schedules/{id}/exceptions` |
 | Disponibilidad | `GET /api/tours/{id}/availability?from=AAAA-MM-DD&to=AAAA-MM-DD` |
 | Reservas | `/api/reservations`, más `/confirm`, `/reject`, `/cancel`, `/complete`, `/no-show` |
+| Administración | `GET /api/catalogs` (roles y permisos), `GET /api/audit` (bitácora) |
 | Salud | `GET /health` |
 
 Flujo mínimo para probar: el Super Admin crea una operadora y una reservante con sus sucursales y usuarios; el administrador de la operadora crea la alianza; el operador crea un tour, le agrega un horario y lo publica (`status` = `ACTIVE`); el agente consulta disponibilidad y reserva; el operador confirma.
+
+## Ejecutar la aplicación web
+
+Requisitos: Node.js 22 LTS y la API corriendo (sección anterior).
+
+```bash
+cd src/frontend
+npm install
+npm run dev
+```
+
+Abrir **http://localhost:5173**. Vite reenvía las llamadas `/api` a la API en `http://localhost:5135`, así que no hace falta configurar CORS. Si la API corre en otra dirección: `API_URL=http://localhost:5000 npm run dev` (en PowerShell, `$env:API_URL="http://localhost:5000"; npm run dev`).
+
+- Cada usuario ve solo las pantallas de sus permisos; el servidor igual valida cada llamada.
+- Los textos están en `src/i18n/es.json` y `src/i18n/en.json`. Español es el idioma por defecto y cada usuario puede cambiarlo. Agregar un idioma es agregar un archivo y una línea en `src/i18n/index.ts`.
+- `npm run build` deja la versión de producción en `dist/`. Cómo publicarla junto con la API es parte del paso 4 del plan.
 
 ## Pruebas
 
@@ -62,4 +80,4 @@ dotnet test
 
 ## Licencias
 
-Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial. No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.
+Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial (backend: .NET, EF Core, Scalar, xUnit, Testcontainers; web: React, React Router, TanStack Query, React Hook Form, Zod, i18next, Vite). No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.

@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<TourService>();
         services.AddScoped<NotificationQueue>();
         services.AddScoped<ReservationService>();
+        services.AddScoped<GestorReservas.Application.Admin.AdminService>();
         services.AddScoped<SuperAdminBootstrapper>();
         return services;
     }
