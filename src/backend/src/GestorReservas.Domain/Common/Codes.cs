@@ -22,6 +22,31 @@ public static class Codes
         public const string NoShow = "NO_SHOW";
     }
 
+    /// <summary>Quién cobra al cliente (ver PaymentRules).</summary>
+    public static class PaymentMode
+    {
+        public const string FullAtTour = "FULL_AT_TOUR";
+        public const string CommissionPrepaid = "COMMISSION_PREPAID";
+        public const string Credit = "CREDIT";
+        public static readonly string[] All = [FullAtTour, CommissionPrepaid, Credit];
+    }
+
+    public static class SettlementStatus
+    {
+        public const string Proposed = "PROPOSED";
+        public const string Accepted = "ACCEPTED";
+        public const string Paid = "PAID";
+        public const string Rejected = "REJECTED";
+    }
+
+    public static class SettlementPeriod
+    {
+        public const string Weekly = "WEEKLY";
+        public const string Biweekly = "BIWEEKLY";
+        public const string Monthly = "MONTHLY";
+        public static readonly string[] All = [Weekly, Biweekly, Monthly];
+    }
+
     public static class CompanyType
     {
         public const string Operator = "OPERATOR";

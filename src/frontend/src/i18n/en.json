@@ -16,7 +16,8 @@
     "account": "My account",
     "logout": "Log out",
     "menu": "Menu",
-    "billing": "Billing"
+    "billing": "Billing",
+    "accounts": "Partner accounts"
   },
   "common": {
     "loading": "Loading…",
@@ -116,7 +117,13 @@
     "duplicate_email": "A user with that email already exists.",
     "duplicate_exception": "That date is already closed.",
     "has_reservations": "It has upcoming reservations and can't be deleted. You can block or deactivate it.",
-    "no_availability": "There aren't enough seats left on that date. Check availability."
+    "no_availability": "There aren't enough seats left on that date. Check availability.",
+    "payment_mode_not_allowed": "That payment option isn't allowed for this alliance or tour.",
+    "credit_limit_exceeded": "This reservation goes over the alliance's credit limit.",
+    "in_settlement": "This reservation is in a settlement. Reject the settlement to change it.",
+    "not_final": "Only completed, cancelled or no-show reservations have a final charge.",
+    "nothing_to_settle": "There are no finished reservations pending settlement in that period.",
+    "period_not_closed": "A settlement can only include tours up to today."
   },
   "status": {
     "ACTIVE": "Active",
@@ -129,7 +136,10 @@
     "REJECTED": "Rejected",
     "CANCELLED": "Cancelled",
     "COMPLETED": "Completed",
-    "NO_SHOW": "No-show"
+    "NO_SHOW": "No-show",
+    "PROPOSED": "Proposed",
+    "ACCEPTED": "Reconciled",
+    "PAID": "Paid"
   },
   "role": {
     "SUPER_ADMIN": "Super Admin",
@@ -176,7 +186,24 @@
     "amountPerPerson": "Amount per person",
     "perPerson": "{{amount}} per person",
     "startDate": "Start",
-    "endDate": "End"
+    "endDate": "End",
+    "byTour": "Commission by tour",
+    "byTourTitle": "Commission by tour",
+    "byTourHelp": "Tours in this list use their own commission. Other tours use the alliance's general commission. Only applies to new reservations.",
+    "addTour": "Add tour",
+    "credit": "Credit",
+    "allowCredit": "Allow credit sales",
+    "creditLimit": "Credit limit",
+    "creditLimitHint": "In the alliance's currency. Empty = no limit.",
+    "creditUpTo": "Up to {{amount}}",
+    "creditNoLimit": "No limit",
+    "noCredit": "No",
+    "settlementPeriod": "Settlement period",
+    "period": {
+      "WEEKLY": "Weekly",
+      "BIWEEKLY": "Every two weeks",
+      "MONTHLY": "Monthly"
+    }
   },
   "user": {
     "new": "New user",
@@ -402,5 +429,88 @@
     "reservations": "Confirmed reservations",
     "participants": "People",
     "empty": "No confirmed reservations this year."
+  },
+  "payment": {
+    "title": "Payment",
+    "modeLabel": "Payment option",
+    "question": "How does the client pay?",
+    "mode": {
+      "FULL_AT_TOUR": "Pays everything on tour day",
+      "COMMISSION_PREPAID": "Commission already collected, pays the balance",
+      "CREDIT": "Credit: paid everything to the reservant"
+    },
+    "help": {
+      "FULL_AT_TOUR": "The operator collects the total and owes the commission to the reservant.",
+      "COMMISSION_PREPAID": "The reservant already collected its commission; the operator collects only the balance.",
+      "CREDIT": "The reservant collected everything and pays the operator the total minus its commission at settlement."
+    },
+    "creditNotEnabled": "the alliance has no credit",
+    "creditAvailable": "available: {{amount}}",
+    "dueAtTour": "Collected on tour day",
+    "charged": "Final amount charged",
+    "penalty": "{{percent}}% charge",
+    "finalCommission": "Final commission",
+    "adjust": "Correct amount",
+    "adjustTitle": "Correct final amount",
+    "adjustHelp": "Use this when the final charge was different (for example, a negotiated cancellation fee). It can't be more than the total ({{total}}). The other company will see the reason.",
+    "adjusted": "Amount corrected.",
+    "adjustedBecause": "Corrected: {{reason}}"
+  },
+  "policy": {
+    "title": "Cancellation policy",
+    "freeCancellation": "Free cancellation",
+    "ruleShort": "{{hours}} h or more before: {{percent}}%",
+    "noShowShort": "No-show: {{percent}}%",
+    "help": "It's copied into each reservation when booked. Changing it doesn't affect existing reservations.",
+    "formHelp": "Each rule says: if cancelled this many hours or more before the tour, charge this percentage of the total. The rule with the most hours that applies wins. With no rules, cancelling is free.",
+    "hoursBefore": "Hours before (or more)",
+    "penaltyPercent": "Charge (%)",
+    "addRule": "Add rule",
+    "noShowPercent": "No-show charge (%)"
+  },
+  "accounts": {
+    "subtitle": "Commissions and credit sales between operators and reservants, by tour date. Both companies see the same numbers.",
+    "allAlliances": "All alliances",
+    "balances": "Balances",
+    "balancesHelp": "Only finished reservations count (completed, no-show and cancellations with a charge).",
+    "empty": "No activity on those dates.",
+    "reservations": "Reservations",
+    "operatorOwes": "Operator owes",
+    "reservantOwes": "Reservant owes",
+    "net": "Net",
+    "pending": "Pending settlement",
+    "inProcess": "In settlement: {{amount}}",
+    "paid": "Already paid: {{amount}}",
+    "even": "Nothing owed",
+    "owes": "{{debtor}} owes {{amount}} to {{creditor}}",
+    "detail": "Detail",
+    "detailOf": "{{operator}} ↔ {{reservant}} ({{currency}})",
+    "allLines": "All",
+    "state": {
+      "pending": "Pending",
+      "in_process": "In settlement",
+      "paid": "Paid"
+    },
+    "exportCsv": "Download CSV",
+    "noLines": "No reservations.",
+    "collectedByReservant": "Reservant collected",
+    "collectedByOperator": "Operator collected",
+    "ofTotal": "of {{total}}",
+    "settlement": "Settlement",
+    "notSettled": "Not settled",
+    "settlements": "Settlements",
+    "noSettlements": "No settlements yet.",
+    "period": "Period",
+    "propose": "Propose settlement",
+    "proposed": "Settlement proposed. The other company must accept it.",
+    "proposeHelp": "Includes every finished, unsettled reservation between {{operator}} and {{reservant}} in {{currency}} with a tour date in the period.",
+    "suggestedPeriod": "Suggested: last closed {{period}} period.",
+    "accept": "Accept (reconcile)",
+    "acceptHelp": "Check the detail. Accepting means both companies agree on these amounts.",
+    "reject": "Reject",
+    "markPaid": "Mark as paid",
+    "reference": "Payment reference",
+    "paidHelp": "Whoever receives the money confirms it arrived.",
+    "rejectedReleased": "Settlement rejected: its reservations are pending again."
   }
 }

@@ -13,10 +13,24 @@ public class Tour : SoftDeletableEntity
     public int DurationMinutes { get; set; }
     public string? Restrictions { get; set; }
     public string? Recommendations { get; set; }
+    /// <summary>Porcentaje del total que se cobra si el cliente no se presenta.</summary>
+    public decimal NoShowPenaltyPercent { get; set; } = 100;
 
     public Company? OperatorCompany { get; set; }
     public TourStatus? TourStatus { get; set; }
     public ICollection<TourSchedule> Schedules { get; set; } = [];
+    public ICollection<TourCancellationRule> CancellationRules { get; set; } = [];
+}
+
+/// <summary>Una regla de la política de cancelación: cancelar con MinHoursBefore horas o más cobra PenaltyPercent.</summary>
+public class TourCancellationRule : SoftDeletableEntity
+{
+    public Guid TourCancellationRuleId { get; set; }
+    public Guid TourId { get; set; }
+    public int MinHoursBefore { get; set; }
+    public decimal PenaltyPercent { get; set; }
+
+    public Tour? Tour { get; set; }
 }
 
 public class TourSchedule : SoftDeletableEntity
@@ -82,8 +96,19 @@ public class Reservation : SoftDeletableEntity
     public DateTime? ConfirmationDate { get; set; }
     public DateTime? CancellationDate { get; set; }
     public string? CancellationReason { get; set; }
+    /// <summary>FULL_AT_TOUR, COMMISSION_PREPAID o CREDIT (ver PaymentRules).</summary>
+    public string PaymentMode { get; set; } = "FULL_AT_TOUR";
+    /// <summary>Política de cancelación del tour copiada al reservar (JSON, ver CancellationPolicy).</summary>
+    public string? CancellationPolicySnapshot { get; set; }
+    /// <summary>Porcentaje cobrado al cancelar o no presentarse.</summary>
+    public decimal? PenaltyPercent { get; set; }
+    /// <summary>Lo que el cliente paga al final: el total si se completó, el cargo si canceló o no llegó. Null mientras no termina.</summary>
+    public decimal? ChargedAmount { get; set; }
+    public string? ChargeAdjustmentReason { get; set; }
+    public Guid? SettlementId { get; set; }
 
     public Alliance? Alliance { get; set; }
+    public Settlement? Settlement { get; set; }
     public Branch? Branch { get; set; }
     public TourSchedule? TourSchedule { get; set; }
     public ReservationStatus? ReservationStatus { get; set; }

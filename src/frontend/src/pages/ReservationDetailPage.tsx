@@ -3,12 +3,13 @@ import { useLocation, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Participant, Reservation, Tour } from '../api/types';
+import type { Participant, PaymentMode, Reservation, Tour } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, Card, DataTable, ErrorBanner, Field, Loading, Modal, Notice, PageHeader, StatusBadge } from '../components/ui';
 import { ParticipantsForm } from '../components/forms/ParticipantsForm';
 import { today, useFormat } from '../lib/format';
+import { PolicySummary } from './BookPage';
 
 type Action = 'confirm' | 'reject' | 'cancel' | 'complete' | 'no-show';
 
@@ -39,6 +40,7 @@ export function ReservationDetailPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>((location.state as { created?: boolean } | null)?.created ? t('booking.created') : null);
   const [editing, setEditing] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
 
   const res = useQuery({ queryKey: ['reservation', id], queryFn: () => api.get<Reservation>(`/api/reservations/${id}`) });
   const refresh = () => {
@@ -163,6 +165,8 @@ export function ReservationDetailPage() {
         </Card>
       </div>
 
+      <PaymentCard reservation={r} onAdjust={() => setAdjusting(true)} />
+
       <Card title={t('reservation.history')}>
         <ol className="timeline">
           {[...r.history]
@@ -198,6 +202,20 @@ export function ReservationDetailPage() {
         </Field>
       </Modal>
 
+      <Modal title={t('payment.adjustTitle')} open={adjusting} onClose={() => setAdjusting(false)}>
+        {adjusting ? (
+          <AdjustCharge
+            reservation={r}
+            onDone={() => {
+              setAdjusting(false);
+              setNotice(t('payment.adjusted'));
+              refresh();
+            }}
+            onCancel={() => setAdjusting(false)}
+          />
+        ) : null}
+      </Modal>
+
       <Modal title={t('reservation.edit')} open={editing} onClose={() => setEditing(false)}>
         {editing ? (
           <EditReservation
@@ -219,13 +237,14 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
   const { t } = useTranslation();
   const [date, setDate] = useState(r.tourDate);
   const [scheduleId, setScheduleId] = useState(r.tourScheduleId);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>(r.payment.paymentMode);
   const [error, setError] = useState<unknown>(null);
   const tour = useQuery({ queryKey: ['tour', r.tourId], queryFn: () => api.get<Tour>(`/api/tours/${r.tourId}`) });
 
   const save = async (participants: Participant[]) => {
     setError(null);
     try {
-      await api.put(`/api/reservations/${r.reservationId}`, { tourScheduleId: scheduleId, tourDate: date, participants });
+      await api.put(`/api/reservations/${r.reservationId}`, { tourScheduleId: scheduleId, tourDate: date, participants, paymentMode });
       onDone();
     } catch (e) {
       setError(e);
@@ -249,8 +268,112 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
             ))}
           </select>
         </Field>
+        <Field label={t('payment.title')}>
+          <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}>
+            {(['FULL_AT_TOUR', 'COMMISSION_PREPAID', 'CREDIT'] as PaymentMode[]).map((m) => (
+              <option key={m} value={m}>
+                {t(`payment.mode.${m}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
       </div>
       <ParticipantsForm initial={r.participants} submitLabel={t('common.save')} onSubmit={save} onCancel={onCancel} />
+    </div>
+  );
+}
+
+/** Quién cobra, cuánto se cobra el día del tour y, cuando termina, cómo queda el dinero entre las dos empresas. */
+function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; onAdjust: () => void }) {
+  const { t } = useTranslation();
+  const { can } = useAuth();
+  const fmt = useFormat();
+  const p = r.payment;
+  const money = (n: number | null) => (n === null ? '—' : fmt.money(n, r.currencyCode));
+  return (
+    <Card
+      title={t('payment.title')}
+      actions={
+        p.canAdjustCharge && can(P.commissionUpdate) ? (
+          <Button variant="ghost" onClick={onAdjust}>
+            {t('payment.adjust')}
+          </Button>
+        ) : null
+      }
+    >
+      <dl className="details">
+        <dt>{t('payment.modeLabel')}</dt>
+        <dd>
+          <strong>{t(`payment.mode.${p.paymentMode}`)}</strong>
+          <div className="muted small">{t(`payment.help.${p.paymentMode}`)}</div>
+        </dd>
+        <dt>{t('payment.dueAtTour')}</dt>
+        <dd>{money(p.dueAtTour)}</dd>
+        <dt>{t('policy.title')}</dt>
+        <dd className="small">
+          <PolicySummary policy={p.cancellationPolicy} />
+        </dd>
+        {p.chargedAmount !== null ? (
+          <>
+            <dt>{t('payment.charged')}</dt>
+            <dd>
+              <strong>{money(p.chargedAmount)}</strong>
+              {p.penaltyPercent !== null ? <span className="muted"> ({t('payment.penalty', { percent: p.penaltyPercent })})</span> : null}
+              {p.chargeAdjustmentReason ? <div className="muted small">{t('payment.adjustedBecause', { reason: p.chargeAdjustmentReason })}</div> : null}
+            </dd>
+            <dt>{t('payment.finalCommission')}</dt>
+            <dd>{money(p.finalCommission)}</dd>
+            <dt>{t('accounts.operatorOwes')}</dt>
+            <dd>{money(p.operatorOwes)}</dd>
+            <dt>{t('accounts.reservantOwes')}</dt>
+            <dd>{money(p.reservantOwes)}</dd>
+            <dt>{t('accounts.settlement')}</dt>
+            <dd>{p.settlementStatus ? <StatusBadge status={p.settlementStatus} /> : t('accounts.notSettled')}</dd>
+          </>
+        ) : null}
+      </dl>
+    </Card>
+  );
+}
+
+/** La operadora corrige lo que pagó el cliente, con un motivo que la reservante ve. */
+function AdjustCharge({ reservation: r, onDone, onCancel }: { reservation: Reservation; onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  const [amount, setAmount] = useState(String(r.payment.chargedAmount ?? r.totalPrice));
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/reservations/${r.reservationId}/charge`, { amount: Number(amount), reason: reason || null });
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="form">
+      <p className="muted">{t('payment.adjustHelp', { total: fmt.money(r.totalPrice, r.currencyCode) })}</p>
+      <ErrorBanner error={error} />
+      <div className="form-grid">
+        <Field label={t('payment.charged')}>
+          <input type="number" step="0.01" min="0" max={r.totalPrice} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
+        <Field label={t('reservation.reason')} wide>
+          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </div>
+      <div className="form-actions">
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button variant="primary" busy={busy} onClick={save}>
+          {t('common.save')}
+        </Button>
+      </div>
     </div>
   );
 }

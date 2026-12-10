@@ -6,14 +6,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GestorReservas.Application.Alliances;
 
+/// <param name="CreditEnabled">La reservante puede vender a crédito (el cliente le paga a ella y ella liquida después).</param>
+/// <param name="CreditLimit">Máximo pendiente a crédito, en la moneda de la alianza. Null = sin límite.</param>
+/// <param name="SettlementPeriod">WEEKLY, BIWEEKLY o MONTHLY. Null = MONTHLY.</param>
 public sealed record AllianceRequest(
     Guid? OperatorCompanyId, Guid ReservantCompanyId, string CommissionType, decimal CommissionValue,
-    string CurrencyCode, DateOnly StartDate, DateOnly EndDate, string? Notes);
+    string CurrencyCode, DateOnly StartDate, DateOnly EndDate, string? Notes,
+    bool CreditEnabled = false, decimal? CreditLimit = null, string? SettlementPeriod = null);
+
+/// <summary>Comisión de un tour dentro de la alianza; reemplaza la comisión general para ese tour.</summary>
+public sealed record TourCommissionDto(Guid TourId, string? TourName, string CommissionType, decimal CommissionValue);
 
 public sealed record AllianceDto(
     Guid AllianceId, Guid OperatorCompanyId, string OperatorName, Guid ReservantCompanyId, string ReservantName,
     string Status, string CommissionType, decimal CommissionValue, string CurrencyCode,
-    DateOnly StartDate, DateOnly EndDate, string? Notes);
+    DateOnly StartDate, DateOnly EndDate, string? Notes,
+    bool CreditEnabled, decimal? CreditLimit, string SettlementPeriod, IReadOnlyList<TourCommissionDto> TourCommissions);
 
 /// <summary>
 /// Alianzas comerciales (spec 2.13, 4.5). Las crea la operadora (o el Super Admin) con una reservante.
@@ -26,7 +34,10 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
 
     private static IQueryable<AllianceDto> Project(IQueryable<Alliance> q) => q.Select(a => new AllianceDto(
         a.AllianceId, a.OperatorCompanyId, a.OperatorCompany!.CommercialName, a.ReservantCompanyId, a.ReservantCompany!.CommercialName,
-        a.AllianceStatus!.Code, a.CommissionType, a.CommissionValue, a.CurrencyCode, a.StartDate, a.EndDate, a.Notes));
+        a.AllianceStatus!.Code, a.CommissionType, a.CommissionValue, a.CurrencyCode, a.StartDate, a.EndDate, a.Notes,
+        a.CreditEnabled, a.CreditLimit, a.SettlementPeriod,
+        a.TourCommissions.OrderBy(c => c.Tour!.Name)
+            .Select(c => new TourCommissionDto(c.TourId, c.Tour!.Name, c.CommissionType, c.CommissionValue)).ToList()));
 
     public async Task<IReadOnlyList<AllianceDto>> ListAsync(string? status, CancellationToken ct)
     {
@@ -88,6 +99,50 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
         return await GetAsync(id, ct);
     }
 
+    /// <summary>
+    /// Reemplaza las comisiones por tour de la alianza. Solo afecta reservas nuevas: cada reserva guarda su copia.
+    /// Un monto FIXED está en la moneda de la alianza, igual que la comisión general.
+    /// </summary>
+    public async Task<AllianceDto> SetTourCommissionsAsync(Guid id, IReadOnlyList<TourCommissionDto> items, CancellationToken ct)
+    {
+        items ??= [];
+        var v = new Validator()
+            .Check(items.Select(i => i.TourId).Distinct().Count() == items.Count, "items", "Each tour can only appear once.");
+        for (var i = 0; i < items.Count; i++)
+        {
+            var type = items[i].CommissionType?.Trim().ToUpperInvariant();
+            v.Check(CommissionTypes.Contains(type), $"items[{i}].commissionType", "Use PERCENTAGE or FIXED.")
+             .Check(items[i].CommissionValue >= 0, $"items[{i}].commissionValue", "Can't be negative.")
+             .Check(type != "PERCENTAGE" || items[i].CommissionValue <= 100, $"items[{i}].commissionValue", "A percentage can't be over 100.");
+        }
+        v.ThrowIfInvalid();
+
+        var alliance = await LoadForOperatorAsync(id, ct);
+        var tourIds = items.Select(i => i.TourId).ToList();
+        var ownTours = await db.Tours.IgnoreQueryFilters([QueryFilters.Tenant])
+            .CountAsync(t => tourIds.Contains(t.TourId) && t.OperatorCompanyId == alliance.OperatorCompanyId, ct);
+        if (ownTours != tourIds.Count)
+            throw new ValidationException(new Dictionary<string, string[]> { ["items"] = ["Every tour must belong to the operator of this alliance."] });
+
+        // Las del mismo tour se actualizan en su lugar, así no choca el índice único (AllianceId, TourId).
+        var existing = await db.AllianceTourCommissions.Where(c => c.AllianceId == id).ToListAsync(ct);
+        foreach (var old in existing.Where(o => !tourIds.Contains(o.TourId)))
+            db.AllianceTourCommissions.Remove(old);
+        foreach (var item in items)
+        {
+            var row = existing.FirstOrDefault(o => o.TourId == item.TourId);
+            if (row is null)
+            {
+                row = new AllianceTourCommission { AllianceTourCommissionId = Guid.CreateVersion7(), AllianceId = id, TourId = item.TourId };
+                db.AllianceTourCommissions.Add(row);
+            }
+            row.CommissionType = item.CommissionType.Trim().ToUpperInvariant();
+            row.CommissionValue = item.CommissionValue;
+        }
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(alliance.AllianceId, ct);
+    }
+
     private async Task<Alliance> LoadForOperatorAsync(Guid id, CancellationToken ct)
     {
         var alliance = await db.Alliances.FirstOrDefaultAsync(a => a.AllianceId == id, ct) ?? throw new NotFoundException("Alliance");
@@ -106,6 +161,9 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
             .Currency(r.CurrencyCode, "currencyCode")
             .Check(r.StartDate <= r.EndDate, "endDate", "Must be on or after the start date.")
             .MaxLength(r.Notes, "notes", 1000)
+            .Check(r.CreditLimit is null or >= 0, "creditLimit", "Can't be negative.")
+            .Check(r.SettlementPeriod is null || Codes.SettlementPeriod.All.Contains(r.SettlementPeriod.Trim().ToUpperInvariant()),
+                "settlementPeriod", "Use WEEKLY, BIWEEKLY or MONTHLY.")
             .ThrowIfInvalid();
     }
 
@@ -117,6 +175,9 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
         a.StartDate = r.StartDate;
         a.EndDate = r.EndDate;
         a.Notes = r.Notes?.Trim();
+        a.CreditEnabled = r.CreditEnabled;
+        a.CreditLimit = r.CreditEnabled ? r.CreditLimit : null;
+        a.SettlementPeriod = r.SettlementPeriod?.Trim().ToUpperInvariant() ?? Codes.SettlementPeriod.Monthly;
     }
 
     private async Task EnsureTypeAsync(Guid companyId, string type, string field, CancellationToken ct)

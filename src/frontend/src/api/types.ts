@@ -93,6 +93,21 @@ export interface Alliance {
   startDate: string;
   endDate: string;
   notes: string | null;
+  creditEnabled: boolean;
+  creditLimit: number | null;
+  settlementPeriod: SettlementPeriod;
+  tourCommissions: TourCommission[];
+}
+
+export type SettlementPeriod = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+export type PaymentMode = 'FULL_AT_TOUR' | 'COMMISSION_PREPAID' | 'CREDIT';
+
+/** Comisión de un tour dentro de una alianza; reemplaza la general para ese tour. */
+export interface TourCommission {
+  tourId: string;
+  tourName: string | null;
+  commissionType: 'PERCENTAGE' | 'FIXED';
+  commissionValue: number;
 }
 
 export interface AllianceInput {
@@ -104,6 +119,9 @@ export interface AllianceInput {
   startDate: string;
   endDate: string;
   notes: string | null;
+  creditEnabled: boolean;
+  creditLimit: number | null;
+  settlementPeriod: SettlementPeriod;
 }
 
 export interface User {
@@ -182,6 +200,18 @@ export interface Tour extends TourSummary {
   restrictions: string | null;
   recommendations: string | null;
   schedules: Schedule[];
+  cancellationPolicy: CancellationPolicy;
+}
+
+/** Cancelar con minHoursBefore horas o más de anticipación cobra penaltyPercent del total. */
+export interface CancellationRule {
+  minHoursBefore: number;
+  penaltyPercent: number;
+}
+
+export interface CancellationPolicy {
+  noShowPenaltyPercent: number;
+  rules: CancellationRule[];
 }
 
 export interface TourInput {
@@ -245,6 +275,121 @@ export interface ReservationSummary {
   totalPrice: number;
   currencyCode: string;
   createdAt: string;
+  paymentMode: PaymentMode;
+}
+
+/** Condiciones para reservar: comisión que aplica, modalidades de pago permitidas, crédito y política de cancelación. */
+export interface BookingTerms {
+  allianceId: string;
+  unitPrice: number;
+  currencyCode: string;
+  commissionType: 'PERCENTAGE' | 'FIXED';
+  commissionValue: number;
+  commissionCurrencyCode: string;
+  tourSpecificCommission: boolean;
+  allowedPaymentModes: PaymentMode[];
+  creditEnabled: boolean;
+  creditLimit: number | null;
+  creditUsed: number;
+  creditAvailable: number | null;
+  allianceCurrencyCode: string;
+  cancellationPolicy: CancellationPolicy;
+}
+
+export interface ReservationPayment {
+  paymentMode: PaymentMode;
+  /** Lo que la operadora cobra el día del tour. */
+  dueAtTour: number;
+  cancellationPolicy: CancellationPolicy;
+  penaltyPercent: number | null;
+  chargedAmount: number | null;
+  chargeAdjustmentReason: string | null;
+  finalCommission: number | null;
+  operatorOwes: number | null;
+  reservantOwes: number | null;
+  settlementId: string | null;
+  settlementStatus: SettlementStatus | null;
+  canAdjustCharge: boolean;
+}
+
+export type SettlementStatus = 'PROPOSED' | 'ACCEPTED' | 'PAID' | 'REJECTED';
+
+/** Saldo de una alianza en una moneda. Montos netos: positivo = la reservante le debe a la operadora. */
+export interface BalanceRow {
+  allianceId: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  reservantCompanyId: string;
+  reservantName: string;
+  currencyCode: string;
+  settlementPeriod: SettlementPeriod;
+  reservationCount: number;
+  totalCharged: number;
+  totalCommission: number;
+  collectedByReservant: number;
+  collectedByOperator: number;
+  operatorOwes: number;
+  reservantOwes: number;
+  net: number;
+  pendingNet: number;
+  inProcessNet: number;
+  paidNet: number;
+  creditEnabled: boolean;
+  creditLimit: number | null;
+  creditUsed: number | null;
+}
+
+export interface LedgerLine {
+  reservationId: string;
+  tourDate: string;
+  tourName: string;
+  branchName: string;
+  status: string;
+  paymentMode: PaymentMode;
+  participants: number;
+  total: number;
+  charged: number;
+  commission: number;
+  collectedByReservant: number;
+  collectedByOperator: number;
+  operatorOwes: number;
+  reservantOwes: number;
+  net: number;
+  currencyCode: string;
+  settlementId: string | null;
+  settlementStatus: SettlementStatus | null;
+  chargeAdjustmentReason: string | null;
+}
+
+export interface Settlement {
+  settlementId: string;
+  allianceId: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  reservantCompanyId: string;
+  reservantName: string;
+  currencyCode: string;
+  periodFrom: string;
+  periodTo: string;
+  status: SettlementStatus;
+  reservationCount: number;
+  totalCharged: number;
+  totalCommission: number;
+  operatorOwes: number;
+  reservantOwes: number;
+  netAmount: number;
+  proposedByCompanyId: string;
+  createdAt: string;
+  acceptedAt: string | null;
+  paidAt: string | null;
+  paymentReference: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  notes: string | null;
+  canAccept: boolean;
+  canReject: boolean;
+  canMarkPaid: boolean;
+  lines: LedgerLine[] | null;
 }
 
 export interface Reservation {
@@ -278,6 +423,7 @@ export interface Reservation {
   canModify: boolean;
   participants: Participant[];
   history: StatusHistory[];
+  payment: ReservationPayment;
 }
 
 export interface Role {

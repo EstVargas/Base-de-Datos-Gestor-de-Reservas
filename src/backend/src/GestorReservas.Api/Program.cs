@@ -78,6 +78,7 @@ app.MapUserEndpoints();
 app.MapTourEndpoints();
 app.MapReservationEndpoints();
 app.MapAdminEndpoints();
+app.MapSettlementEndpoints();
 
 // Primer Super Admin, solo si se configuró y todavía no existe.
 using (var scope = app.Services.CreateScope())

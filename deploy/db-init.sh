@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepara la base de datos. Se ejecuta en cada arranque y se puede repetir: los scripts solo crean lo que falta.
-# 1. Crea la base si no existe.  2. Aplica database/schema y database/seed.  3. Revisa que estén las 28 tablas.
+# 1. Crea la base si no existe.  2. Aplica database/schema y database/seed.  3. Revisa que estén las 31 tablas.
 # 4. Crea (o actualiza) el usuario con el que entra la API, que solo puede leer y escribir datos.
 set -euo pipefail
 
@@ -23,8 +23,8 @@ for f in /database/schema/0*.sql /database/seed/*.sql; do
 done
 
 TABLES=$("${SQLCMD[@]}" -d "$DB" -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo');")
-if [ "${TABLES//[[:space:]]/}" -lt 28 ]; then
-  echo "La base tiene ${TABLES} tablas y deberían ser 28." >&2
+if [ "${TABLES//[[:space:]]/}" -lt 31 ]; then
+  echo "La base tiene ${TABLES} tablas y deberían ser 31." >&2
   exit 1
 fi
 

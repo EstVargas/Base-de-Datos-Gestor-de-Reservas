@@ -21,6 +21,7 @@ import { ReservationDetailPage } from './pages/ReservationDetailPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { BillingPage } from './pages/BillingPage';
+import { SettlementsPage } from './pages/SettlementsPage';
 
 /** Muestra la pantalla solo si el usuario tiene el permiso. La API valida igual cada llamada. */
 function Need({ perm, children }: { perm: string; children: ReactNode }) {
@@ -61,6 +62,7 @@ export function App() {
         <Route path="users/:id" element={<Need perm={P.userView}><UserDetailPage /></Need>} />
         <Route path="catalogs" element={<Need perm={P.roleView}><CatalogsPage /></Need>} />
         <Route path="audit" element={<Need perm={P.auditView}><AuditPage /></Need>} />
+        <Route path="accounts" element={<Need perm={P.reportCommissions}><SettlementsPage /></Need>} />
         <Route path="billing" element={<Need perm={P.reportSales}><BillingPage /></Need>} />
         <Route path="login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
