@@ -34,6 +34,9 @@ public interface IAppDbContext
     DbSet<FileAttachment> FileAttachments { get; }
     DbSet<ReservationStatusHistory> ReservationStatusHistories { get; }
     DbSet<PriceHistory> PriceHistories { get; }
+    DbSet<AllianceTourCommission> AllianceTourCommissions { get; }
+    DbSet<TourCancellationRule> TourCancellationRules { get; }
+    DbSet<Settlement> Settlements { get; }
 
     DbSet<T> Set<T>() where T : class;
 

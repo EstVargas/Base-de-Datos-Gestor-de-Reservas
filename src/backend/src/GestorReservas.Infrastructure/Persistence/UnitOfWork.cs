@@ -21,4 +21,8 @@ public sealed class UnitOfWork(AppDbContext db) : IUnitOfWork
     public Task LockScheduleAsync(Guid tourScheduleId, CancellationToken ct = default) =>
         db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT TourScheduleId FROM dbo.TourSchedule WITH (UPDLOCK, ROWLOCK) WHERE TourScheduleId = {tourScheduleId}", ct);
+
+    public Task LockAllianceAsync(Guid allianceId, CancellationToken ct = default) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT AllianceId FROM dbo.Alliance WITH (UPDLOCK, ROWLOCK) WHERE AllianceId = {allianceId}", ct);
 }

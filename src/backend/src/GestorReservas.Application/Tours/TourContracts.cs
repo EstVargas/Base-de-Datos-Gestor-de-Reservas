@@ -17,7 +17,14 @@ public sealed record ScheduleDto(
 
 public sealed record TourDto(
     Guid TourId, Guid OperatorCompanyId, string OperatorName, string TimeZoneId, string Code, string Name, string? Description,
-    int DurationMinutes, string? Restrictions, string? Recommendations, string Status, IReadOnlyList<ScheduleDto> Schedules);
+    int DurationMinutes, string? Restrictions, string? Recommendations, string Status, IReadOnlyList<ScheduleDto> Schedules,
+    CancellationPolicyDto CancellationPolicy);
+
+/// <summary>Cancelar con MinHoursBefore horas o más de anticipación cobra PenaltyPercent del total.</summary>
+public sealed record CancellationRuleDto(int MinHoursBefore, decimal PenaltyPercent);
+
+/// <summary>Política de cancelación del tour. Se copia en cada reserva al reservar.</summary>
+public sealed record CancellationPolicyDto(decimal NoShowPenaltyPercent, IReadOnlyList<CancellationRuleDto> Rules);
 
 public sealed record TourSummary(Guid TourId, Guid OperatorCompanyId, string OperatorName, string Code, string Name, int DurationMinutes, string Status);
 

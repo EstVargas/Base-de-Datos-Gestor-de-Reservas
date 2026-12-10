@@ -29,6 +29,7 @@ export function useNavItems(): NavItem[] {
       show: can(P.companyView),
     },
     { to: '/alliances', label: t('nav.alliances'), show: can(P.companyView) },
+    { to: '/accounts', label: t('nav.accounts'), show: can(P.reportCommissions) },
     { to: '/users', label: t('nav.users'), show: can(P.userView) },
     { to: '/catalogs', label: t('nav.catalogs'), show: isSuperAdmin && can(P.roleView) },
     { to: '/audit', label: t('nav.audit'), show: can(P.auditView) },

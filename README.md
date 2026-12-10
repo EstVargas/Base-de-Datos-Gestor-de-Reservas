@@ -7,7 +7,7 @@ El plan del MVP, las reglas de negocio y el registro de decisiones están en el 
 
 | Carpeta | Contenido |
 | --- | --- |
-| `database/` | Scripts del esquema (28 tablas) y datos iniciales. Ver `database/README.md`. |
+| `database/` | Scripts del esquema (31 tablas) y datos iniciales. Ver `database/README.md`. |
 | `docs/` | Especificación y modelos (Word y PDF). |
 | `src/backend/` | API en .NET 10 con Clean Architecture. |
 | `src/frontend/` | Aplicación web en React y TypeScript (español e inglés). |
