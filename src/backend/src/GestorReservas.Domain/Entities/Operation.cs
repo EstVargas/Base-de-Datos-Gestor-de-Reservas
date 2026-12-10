@@ -105,6 +105,8 @@ public class Reservation : SoftDeletableEntity
     /// <summary>Lo que el cliente paga al final: el total si se completó, el cargo si canceló o no llegó. Null mientras no termina.</summary>
     public decimal? ChargedAmount { get; set; }
     public string? ChargeAdjustmentReason { get; set; }
+    /// <summary>Comisión final fijada por un administrador. Null = proporcional a lo cobrado.</summary>
+    public decimal? CommissionOverride { get; set; }
     public Guid? SettlementId { get; set; }
 
     public Alliance? Alliance { get; set; }

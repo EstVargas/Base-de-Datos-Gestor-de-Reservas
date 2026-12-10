@@ -322,7 +322,10 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
               {p.chargeAdjustmentReason ? <div className="muted small">{t('payment.adjustedBecause', { reason: p.chargeAdjustmentReason })}</div> : null}
             </dd>
             <dt>{t('payment.finalCommission')}</dt>
-            <dd>{money(p.finalCommission)}</dd>
+            <dd>
+              {money(p.finalCommission)}
+              <span className="muted small"> ({p.commissionOverridden ? t('payment.commissionSetByAdmin') : t('payment.commissionProportional')})</span>
+            </dd>
             <dt>{t('accounts.operatorOwes')}</dt>
             <dd>{money(p.operatorOwes)}</dd>
             <dt>{t('accounts.reservantOwes')}</dt>
@@ -342,13 +345,22 @@ function AdjustCharge({ reservation: r, onDone, onCancel }: { reservation: Reser
   const fmt = useFormat();
   const [amount, setAmount] = useState(String(r.payment.chargedAmount ?? r.totalPrice));
   const [reason, setReason] = useState('');
+  // Comisión: proporcional (por defecto), otro monto, o sin comisión.
+  const [commissionMode, setCommissionMode] = useState<'proportional' | 'custom' | 'none'>(
+    r.payment.commissionOverridden ? (r.payment.finalCommission === 0 ? 'none' : 'custom') : 'proportional',
+  );
+  const [commission, setCommission] = useState(String(r.payment.finalCommission ?? 0));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/reservations/${r.reservationId}/charge`, { amount: Number(amount), reason: reason || null });
+      await api.post(`/api/reservations/${r.reservationId}/charge`, {
+        amount: Number(amount),
+        reason: reason || null,
+        commission: commissionMode === 'proportional' ? null : commissionMode === 'none' ? 0 : Number(commission),
+      });
       onDone();
     } catch (e) {
       setError(e);
@@ -364,6 +376,18 @@ function AdjustCharge({ reservation: r, onDone, onCancel }: { reservation: Reser
         <Field label={t('payment.charged')}>
           <input type="number" step="0.01" min="0" max={r.totalPrice} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
+        <Field label={t('payment.commissionMode')}>
+          <select value={commissionMode} onChange={(e) => setCommissionMode(e.target.value as typeof commissionMode)}>
+            <option value="proportional">{t('payment.commissionProportional')}</option>
+            <option value="custom">{t('payment.commissionCustom')}</option>
+            <option value="none">{t('payment.commissionNone')}</option>
+          </select>
+        </Field>
+        {commissionMode === 'custom' ? (
+          <Field label={t('payment.finalCommission')}>
+            <input type="number" step="0.01" min="0" inputMode="decimal" value={commission} onChange={(e) => setCommission(e.target.value)} />
+          </Field>
+        ) : null}
         <Field label={t('reservation.reason')} wide>
           <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>

@@ -452,9 +452,14 @@
     "finalCommission": "Final commission",
     "adjust": "Correct amount",
     "adjustTitle": "Correct final amount",
-    "adjustHelp": "Use this when the final charge was different (for example, a negotiated cancellation fee). It can't be more than the total ({{total}}). The other company will see the reason.",
+    "adjustHelp": "Administrators only. Use this when the final charge was different (for example, a negotiated cancellation fee) or to change or remove the commission. The amount can't be more than the total ({{total}}). The other company will see the reason.",
     "adjusted": "Amount corrected.",
-    "adjustedBecause": "Corrected: {{reason}}"
+    "adjustedBecause": "Corrected: {{reason}}",
+    "commissionMode": "Reservant's commission",
+    "commissionProportional": "proportional to the amount",
+    "commissionCustom": "Other amount",
+    "commissionNone": "No commission",
+    "commissionSetByAdmin": "set by an administrator"
   },
   "policy": {
     "title": "Cancellation policy",

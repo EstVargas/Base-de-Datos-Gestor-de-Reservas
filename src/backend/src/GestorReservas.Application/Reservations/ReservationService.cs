@@ -84,7 +84,7 @@ public sealed class ReservationService(
     {
         var total = r.PriceSnapshot * r.NumberOfParticipants;
         var row = new LedgerRow(r.ReservationId, r.AllianceId, status, r.PaymentMode, r.TourDate, r.PriceSnapshot, r.NumberOfParticipants,
-            r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status);
+            r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride);
         var final = PaymentRules.Settleable.Contains(status) || status == Rejected;
         var balance = final ? row.Balance : null;
         var operatorSide = user.IsSuperAdmin || user.CompanyId == r.Alliance!.OperatorCompanyId;
@@ -92,7 +92,7 @@ public sealed class ReservationService(
             r.PaymentMode, PaymentRules.DueAtTour(r.PaymentMode, total, r.CommissionAmountSnapshot),
             PolicyInfo(CancellationPolicy.FromJson(r.CancellationPolicySnapshot)),
             r.PenaltyPercent, final ? row.Charged : null, r.ChargeAdjustmentReason,
-            balance?.Commission, balance?.OperatorOwes, balance?.ReservantOwes,
+            balance?.Commission, r.CommissionOverride is not null, balance?.OperatorOwes, balance?.ReservantOwes,
             r.SettlementId, r.Settlement?.Status,
             operatorSide && PaymentRules.Settleable.Contains(status) && r.SettlementId is null);
     }
@@ -288,8 +288,10 @@ public sealed class ReservationService(
         }, ct);
 
     /// <summary>
-    /// La operadora corrige lo que pagó el cliente al final (por ejemplo, un cargo de cancelación negociado).
-    /// Solo mientras la reserva no esté en una liquidación; queda en la auditoría y la reservante lo ve en la reserva.
+    /// Un administrador de la operadora corrige lo que pagó el cliente al final (por ejemplo, un cargo de cancelación
+    /// negociado) y, si quiere, la comisión (por ejemplo, sin comisión). Lo exige commission.update, que tienen el
+    /// administrador de empresa y el Super Admin, no el operador. Solo mientras la reserva no esté en una liquidación;
+    /// queda en la auditoría y la reservante lo ve en la reserva.
     /// </summary>
     public async Task<ReservationDto> AdjustChargeAsync(Guid id, ChargeRequest req, CancellationToken ct)
     {
@@ -304,7 +306,10 @@ public sealed class ReservationService(
         var total = r.PriceSnapshot * r.NumberOfParticipants;
         if (req.Amount > total)
             throw new ValidationException(new Dictionary<string, string[]> { ["amount"] = [$"Can't be more than the total ({total:0.00})."] });
+        if (req.Commission is { } c && (c < 0 || c > req.Amount))
+            throw new ValidationException(new Dictionary<string, string[]> { ["commission"] = ["Must be between 0 and the amount charged."] });
         r.ChargedAmount = req.Amount;
+        r.CommissionOverride = req.Commission;
         r.ChargeAdjustmentReason = req.Reason!.Trim();
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);

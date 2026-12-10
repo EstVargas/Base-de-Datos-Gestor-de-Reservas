@@ -12,8 +12,11 @@ public sealed record CreateReservationRequest(
 public sealed record UpdateReservationRequest(
     Guid TourScheduleId, DateOnly TourDate, IReadOnlyList<ParticipantRequest> Participants, string? PaymentMode = null);
 
-/// <summary>La operadora corrige lo que pagó el cliente (por ejemplo, un cargo de cancelación acordado distinto).</summary>
-public sealed record ChargeRequest(decimal Amount, string? Reason);
+/// <summary>
+/// Un administrador de la operadora corrige lo que pagó el cliente (por ejemplo, un cargo de cancelación acordado).
+/// Commission: comisión final para la reservante (0 = sin comisión). Null = proporcional al monto.
+/// </summary>
+public sealed record ChargeRequest(decimal Amount, string? Reason, decimal? Commission = null);
 
 public sealed record CancellationRuleInfo(int MinHoursBefore, decimal PenaltyPercent);
 public sealed record CancellationPolicyInfo(decimal NoShowPenaltyPercent, IReadOnlyList<CancellationRuleInfo> Rules);
@@ -36,7 +39,7 @@ public sealed record BookingTermsDto(
 public sealed record ReservationPaymentDto(
     string PaymentMode, decimal DueAtTour, CancellationPolicyInfo CancellationPolicy,
     decimal? PenaltyPercent, decimal? ChargedAmount, string? ChargeAdjustmentReason,
-    decimal? FinalCommission, decimal? OperatorOwes, decimal? ReservantOwes,
+    decimal? FinalCommission, bool CommissionOverridden, decimal? OperatorOwes, decimal? ReservantOwes,
     Guid? SettlementId, string? SettlementStatus, bool CanAdjustCharge);
 
 public sealed record ReasonRequest(string? Reason);

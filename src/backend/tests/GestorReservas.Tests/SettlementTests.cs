@@ -134,6 +134,7 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         // Las sesiones se abren antes de mover el reloj: el token se firma con la hora del reloj de prueba.
         var agent = await fx.ClientAsync(s.AgentEmail);
         var adminA = await fx.ClientAsync("admin.a@test.local");
+        op = await fx.ClientAsync("operator.a@test.local");
         var start = OperationRules.StartUtc(InTwoWeeks, new TimeOnly(9, 0), "America/Costa_Rica");
         fx.Clock.Advance(start.AddHours(-30) - DateTime.UtcNow);
         var cancelled = await PostAsync<ReservationDto>(agent, $"/api/reservations/{r.ReservationId}/cancel", new ReasonRequest("Cambio de planes"));
@@ -146,6 +147,12 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var adjusted = await PostAsync<ReservationDto>(adminA, $"/api/reservations/{r.ReservationId}/charge", new ChargeRequest(60, "Acuerdo con el hotel"));
         Assert.Equal((60m, 54m), (adjusted.Payment.ChargedAmount!.Value, adjusted.Payment.ReservantOwes!.Value));
+
+        // La comisión sobre el cargo es opcional: el administrador la puede quitar.
+        var noCommission = await PostAsync<ReservationDto>(adminA, $"/api/reservations/{r.ReservationId}/charge", new ChargeRequest(60, "Sin comisión por cancelación", 0));
+        Assert.Equal((0m, 60m, true), (noCommission.Payment.FinalCommission!.Value, noCommission.Payment.ReservantOwes!.Value, noCommission.Payment.CommissionOverridden));
+        // El operador (no administrador) no puede corregir montos.
+        Assert.Equal(HttpStatusCode.Forbidden, (await op.PostAsJsonAsync($"/api/reservations/{r.ReservationId}/charge", new ChargeRequest(0, "x"))).StatusCode);
     }
 
     [Fact]

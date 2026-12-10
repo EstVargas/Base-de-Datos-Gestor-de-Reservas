@@ -305,6 +305,8 @@ export interface ReservationPayment {
   chargedAmount: number | null;
   chargeAdjustmentReason: string | null;
   finalCommission: number | null;
+  /** La comisión la fijó un administrador (no es la proporcional). */
+  commissionOverridden: boolean;
   operatorOwes: number | null;
   reservantOwes: number | null;
   settlementId: string | null;

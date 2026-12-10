@@ -145,6 +145,10 @@ IF COL_LENGTH('dbo.Reservation', 'ChargedAmount') IS NULL
     ALTER TABLE dbo.Reservation ADD ChargedAmount DECIMAL(18,2) NULL;
 IF COL_LENGTH('dbo.Reservation', 'ChargeAdjustmentReason') IS NULL
     ALTER TABLE dbo.Reservation ADD ChargeAdjustmentReason NVARCHAR(500) NULL;
+-- CommissionOverride: comisión final fijada a mano por un administrador (por ejemplo, sin comisión en una cancelación).
+-- Null = comisión proporcional al monto cobrado.
+IF COL_LENGTH('dbo.Reservation', 'CommissionOverride') IS NULL
+    ALTER TABLE dbo.Reservation ADD CommissionOverride DECIMAL(18,2) NULL;
 IF COL_LENGTH('dbo.Reservation', 'SettlementId') IS NULL
     ALTER TABLE dbo.Reservation ADD SettlementId UNIQUEIDENTIFIER NULL;
 GO
@@ -154,6 +158,8 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_
     ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_PenaltyPercent CHECK (PenaltyPercent IS NULL OR PenaltyPercent BETWEEN 0 AND 100);
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_ChargedAmount')
     ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_ChargedAmount CHECK (ChargedAmount IS NULL OR ChargedAmount >= 0);
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_CommissionOverride')
+    ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_CommissionOverride CHECK (CommissionOverride IS NULL OR CommissionOverride >= 0);
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Reservation_Settlement')
     ALTER TABLE dbo.Reservation ADD CONSTRAINT FK_Reservation_Settlement FOREIGN KEY (SettlementId)
         REFERENCES dbo.Settlement (SettlementId) ON DELETE NO ACTION;

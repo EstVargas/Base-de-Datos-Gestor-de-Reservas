@@ -41,6 +41,15 @@ public sealed class PaymentRuleTests
     }
 
     [Fact]
+    public void An_administrator_can_set_or_remove_the_commission()
+    {
+        var b = PaymentRules.Balance(Credit, total: 200, fullCommission: 20, charged: 100, commissionOverride: 0);
+        Assert.Equal((0m, 100m), (b.Commission, b.ReservantOwes));
+        var f = PaymentRules.Balance(FullAtTour, 200, 20, 100, commissionOverride: 15);
+        Assert.Equal(15, f.OperatorOwes);
+    }
+
+    [Fact]
     public void The_cancellation_rule_with_the_most_hours_that_still_applies_wins()
     {
         var policy = new CancellationPolicy(100, [new(48, 0), new(24, 50), new(0, 100)]);

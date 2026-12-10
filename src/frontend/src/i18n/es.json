@@ -452,9 +452,14 @@
     "finalCommission": "Comisión final",
     "adjust": "Corregir monto",
     "adjustTitle": "Corregir monto final",
-    "adjustHelp": "Use esto si el cobro final fue distinto (por ejemplo, un cargo de cancelación negociado). No puede pasar del total ({{total}}). La otra empresa verá el motivo.",
+    "adjustHelp": "Solo administradores. Use esto si el cobro final fue distinto (por ejemplo, un cargo de cancelación negociado) o para cambiar o quitar la comisión. El monto no puede pasar del total ({{total}}). La otra empresa verá el motivo.",
     "adjusted": "Monto corregido.",
-    "adjustedBecause": "Corregido: {{reason}}"
+    "adjustedBecause": "Corregido: {{reason}}",
+    "commissionMode": "Comisión del reservante",
+    "commissionProportional": "proporcional al monto",
+    "commissionCustom": "Otro monto",
+    "commissionNone": "Sin comisión",
+    "commissionSetByAdmin": "fijada por un administrador"
   },
   "policy": {
     "title": "Política de cancelación",

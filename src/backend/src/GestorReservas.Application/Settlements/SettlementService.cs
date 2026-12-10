@@ -115,7 +115,7 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
             {
                 Row = new LedgerRow(r.ReservationId, r.AllianceId, r.ReservationStatus!.Code, r.PaymentMode, r.TourDate,
                     r.PriceSnapshot, r.NumberOfParticipants, r.CurrencyCode, r.CommissionAmountSnapshot,
-                    r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement != null ? r.Settlement.Status : null),
+                    r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement != null ? r.Settlement.Status : null, r.CommissionOverride),
                 TourName = r.TourSchedule!.Tour!.Name,
                 BranchName = r.Branch!.Name,
                 r.ChargeAdjustmentReason,
@@ -177,7 +177,7 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
                 .ToListAsync(tct);
             var rows = reservations
                 .Select(x => (Entity: x, Row: new LedgerRow(x.ReservationId, x.AllianceId, x.ReservationStatus!.Code, x.PaymentMode, x.TourDate,
-                    x.PriceSnapshot, x.NumberOfParticipants, x.CurrencyCode, x.CommissionAmountSnapshot, x.PenaltyPercent, x.ChargedAmount, null, null)))
+                    x.PriceSnapshot, x.NumberOfParticipants, x.CurrencyCode, x.CommissionAmountSnapshot, x.PenaltyPercent, x.ChargedAmount, null, null, x.CommissionOverride)))
                 .Where(x => x.Row.Charged > 0)
                 .ToList();
             if (rows.Count == 0)

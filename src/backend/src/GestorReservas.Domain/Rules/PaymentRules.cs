@@ -46,8 +46,8 @@ public sealed record ReservationBalance(
 /// FULL_AT_TOUR: el cliente paga todo a la operadora el día del tour; la operadora le debe la comisión a la reservante.
 /// COMMISSION_PREPAID: la reservante cobró su comisión al cliente al reservar; la operadora cobra solo el balance. Nadie le debe al otro.
 /// CREDIT: el cliente paga todo a la reservante; la reservante le paga a la operadora el total menos la comisión.
-/// Si el cliente cancela o no llega, el cargo sale de la política de cancelación del tour y la comisión es
-/// proporcional al cargo (la misma parte del cargo que tenía del total).
+/// Si el cliente cancela o no llega, el cargo sale de la política de cancelación del tour. La comisión es proporcional
+/// al cargo por defecto, y un administrador la puede cambiar o quitar (decisión 2026-12-10).
 /// </summary>
 public static class PaymentRules
 {
@@ -74,10 +74,11 @@ public static class PaymentRules
         _ => null,
     };
 
-    public static ReservationBalance Balance(string paymentMode, decimal total, decimal fullCommission, decimal charged)
+    /// <param name="commissionOverride">Comisión fijada a mano (por ejemplo, 0 en una cancelación). Null = proporcional a lo cobrado.</param>
+    public static ReservationBalance Balance(string paymentMode, decimal total, decimal fullCommission, decimal charged, decimal? commissionOverride = null)
     {
-        // El cargo nunca pasa del total (la API lo valida), así que la comisión nunca pasa de la original.
-        var commission = total <= 0 ? 0 : Round(fullCommission * charged / total);
+        // El cargo nunca pasa del total (la API lo valida), así que la comisión proporcional nunca pasa de la original.
+        var commission = commissionOverride ?? (total <= 0 ? 0 : Round(fullCommission * charged / total));
         return paymentMode switch
         {
             Codes.PaymentMode.CommissionPrepaid => new(charged, commission, commission, charged - commission, 0, 0),
