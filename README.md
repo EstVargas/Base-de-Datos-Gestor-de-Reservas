@@ -78,6 +78,10 @@ cd src/backend
 dotnet test
 ```
 
+## Instalar en un servidor
+
+Ver [deploy/README.md](deploy/README.md): un solo comando instala SQL Server Express, la API, la web con HTTPS y los respaldos diarios con Docker.
+
 ## Licencias
 
-Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial (backend: .NET, EF Core, Scalar, xUnit, Testcontainers; web: React, React Router, TanStack Query, React Hook Form, Zod, i18next, Vite). No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.
+Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial (backend: .NET, EF Core, Scalar, xUnit, Testcontainers; web: React, React Router, TanStack Query, React Hook Form, Zod, i18next, Vite; servidor: Docker Engine y Caddy, Apache 2.0). SQL Server Express es gratis en producción. No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.

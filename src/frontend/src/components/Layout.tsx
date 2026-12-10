@@ -32,6 +32,7 @@ export function useNavItems(): NavItem[] {
     { to: '/users', label: t('nav.users'), show: can(P.userView) },
     { to: '/catalogs', label: t('nav.catalogs'), show: isSuperAdmin && can(P.roleView) },
     { to: '/audit', label: t('nav.audit'), show: can(P.auditView) },
+    { to: '/billing', label: t('nav.billing'), show: isSuperAdmin && can(P.reportSales) },
   ].filter((i) => i.show);
 }
 

@@ -1,11 +1,16 @@
 using GestorReservas.Application.Abstractions;
 using GestorReservas.Application.Common;
+using GestorReservas.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace GestorReservas.Application.Admin;
 
 public sealed record RoleDto(string Code, string Name, string? Description, IReadOnlyList<string> Permissions);
 public sealed record PermissionDto(string Code, string Module, string Name, string? Description);
+/// <summary>Una fila del reporte de facturación: una empresa en un mes.</summary>
+public sealed record BillingRowDto(
+    string Month, Guid CompanyId, string CompanyName, string CompanyType, int ConfirmedReservations, int Participants);
+
 public sealed record CatalogsDto(IReadOnlyList<RoleDto> Roles, IReadOnlyList<PermissionDto> Permissions);
 
 public sealed record AuditEntryDto(
@@ -26,6 +31,49 @@ public sealed class AdminService(IAppDbContext db, ICurrentUser user)
             .Select(p => new PermissionDto(p.Code, p.Module, p.Name, p.Description))
             .ToListAsync(ct);
         return new(roles, permissions);
+    }
+
+    /// <summary>
+    /// Reservas confirmadas por empresa y por mes, para cobrar la mensualidad (solo Super Admin). Cuenta las
+    /// reservas CONFIRMED, COMPLETED y NO_SHOW (todas pasaron por confirmadas) según la fecha del tour. Cada reserva
+    /// suma a la operadora y a la reservante de su alianza.
+    /// </summary>
+    public async Task<IReadOnlyList<BillingRowDto>> BillingAsync(int year, CancellationToken ct)
+    {
+        if (!user.IsSuperAdmin)
+            throw new ForbiddenException("Only the Super Admin can see billing.");
+        var from = new DateOnly(year, 1, 1);
+        var to = from.AddYears(1);
+        string[] counted = [Codes.Reservation.Confirmed, Codes.Reservation.Completed, Codes.Reservation.NoShow];
+
+        var rows = await db.Reservations.AsNoTracking()
+            .Where(r => r.TourDate >= from && r.TourDate < to && counted.Contains(r.ReservationStatus!.Code))
+            .Select(r => new
+            {
+                r.TourDate.Month,
+                Operator = r.Alliance!.OperatorCompanyId,
+                Reservant = r.Alliance.ReservantCompanyId,
+                r.NumberOfParticipants,
+            })
+            .ToListAsync(ct);
+
+        var perCompany = rows
+            .SelectMany(r => new[] { (r.Month, Company: r.Operator, r.NumberOfParticipants), (r.Month, Company: r.Reservant, r.NumberOfParticipants) })
+            .GroupBy(x => (x.Month, x.Company))
+            .Select(g => (g.Key.Month, g.Key.Company, Count: g.Count(), People: g.Sum(x => x.NumberOfParticipants)))
+            .ToList();
+
+        var ids = perCompany.Select(x => x.Company).Distinct().ToList();
+        var companies = await db.Companies.AsNoTracking().Where(c => ids.Contains(c.CompanyId))
+            .Select(c => new { c.CompanyId, c.CommercialName, Type = c.CompanyType!.Code })
+            .ToDictionaryAsync(c => c.CompanyId, ct);
+
+        return perCompany
+            .Select(x => new BillingRowDto($"{year:D4}-{x.Month:D2}", x.Company,
+                companies.TryGetValue(x.Company, out var c) ? c.CommercialName : "?",
+                companies.TryGetValue(x.Company, out var t) ? t.Type : "?", x.Count, x.People))
+            .OrderBy(r => r.Month).ThenBy(r => r.CompanyName)
+            .ToList();
     }
 
     public async Task<PagedResult<AuditEntryDto>> AuditAsync(

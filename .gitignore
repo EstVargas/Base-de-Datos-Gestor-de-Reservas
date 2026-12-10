@@ -9,3 +9,4 @@ node_modules/
 dist/
 appsettings.*.local.json
 .env
+deploy/.env

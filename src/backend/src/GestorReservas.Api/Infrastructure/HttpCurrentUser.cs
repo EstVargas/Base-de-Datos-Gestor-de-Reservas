@@ -36,7 +36,9 @@ public sealed class HttpRequestInfo(IHttpContextAccessor accessor) : IRequestInf
         var id = Guid.TryParse(context.Request.Headers[Header], out var incoming) ? incoming : Guid.NewGuid();
         context.Items[ItemKey] = id;
         context.Response.Headers[Header] = id.ToString();
-        await next();
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("GestorReservas.Request");
+        using (logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id }))
+            await next();
     }
 }
 

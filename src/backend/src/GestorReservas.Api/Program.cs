@@ -5,10 +5,31 @@ using GestorReservas.Infrastructure;
 using GestorReservas.Infrastructure.Persistence;
 using GestorReservas.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// En producción los logs salen en JSON, con el CorrelationId de cada petición, para poder buscarlos.
+if (builder.Environment.IsProduction())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o =>
+    {
+        o.IncludeScopes = true;
+        o.UseUtcTimestamp = true;
+        o.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+    });
+}
+
+// Detrás de Caddy: la IP y el esquema reales vienen en X-Forwarded-For / X-Forwarded-Proto.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
@@ -28,8 +49,13 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// Envío de avisos pendientes (en las pruebas se envían a mano para poder revisar el estado PENDING).
+if (!builder.Environment.IsEnvironment("Testing") && builder.Configuration.GetValue("Notifications:Enabled", true))
+    builder.Services.AddHostedService<NotificationWorker>();
+
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.Use(HttpRequestInfo.Middleware);
 app.UseAuthentication();
