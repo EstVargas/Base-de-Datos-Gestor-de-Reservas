@@ -318,6 +318,11 @@ function LedgerTable({ lines }: { lines: LedgerLine[] }) {
           cell: (l) => (
             <>
               {m(l, l.charged)}
+              {l.exchangeRate !== 1 ? (
+                <div className="muted small">
+                  {t('accounts.converted', { amount: fmt.money(l.originalTotal, l.originalCurrencyCode), rate: l.exchangeRate })}
+                </div>
+              ) : null}
               {l.charged !== l.total ? <div className="muted small">{t('accounts.ofTotal', { total: m(l, l.total) })}</div> : null}
               {l.chargeAdjustmentReason ? <div className="muted small">{l.chargeAdjustmentReason}</div> : null}
             </>

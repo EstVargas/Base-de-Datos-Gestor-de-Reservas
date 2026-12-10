@@ -123,7 +123,8 @@
     "in_settlement": "This reservation is in a settlement. Reject the settlement to change it.",
     "not_final": "Only completed, cancelled or no-show reservations have a final charge.",
     "nothing_to_settle": "There are no finished reservations pending settlement in that period.",
-    "period_not_closed": "A settlement can only include tours up to today."
+    "period_not_closed": "A settlement can only include tours up to today.",
+    "currency_not_allowed": "This alliance doesn't work in this tour's currency."
   },
   "status": {
     "ACTIVE": "Active",
@@ -203,7 +204,17 @@
       "WEEKLY": "Weekly",
       "BIWEEKLY": "Every two weeks",
       "MONTHLY": "Monthly"
-    }
+    },
+    "currencyMode": "Currency",
+    "currencyModes": {
+      "FIXED": "Single currency",
+      "EXCHANGE_RATE": "Two currencies with an exchange rate"
+    },
+    "mainCurrency": "Alliance currency",
+    "secondaryCurrency": "Second currency",
+    "exchangeRate": "Exchange rate",
+    "exchangeRateHint": "How many {{main}} 1 {{secondary}} is worth. Balances and settlements are in {{main}}.",
+    "currencyLocked": "Only the Super Admin can change the currency."
   },
   "user": {
     "new": "New user",
@@ -516,6 +527,7 @@
     "markPaid": "Mark as paid",
     "reference": "Payment reference",
     "paidHelp": "Whoever receives the money confirms it arrived.",
-    "rejectedReleased": "Settlement rejected: its reservations are pending again."
+    "rejectedReleased": "Settlement rejected: its reservations are pending again.",
+    "converted": "total {{amount}} · rate {{rate}}"
   }
 }

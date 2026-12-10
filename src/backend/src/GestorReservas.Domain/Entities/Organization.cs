@@ -59,6 +59,11 @@ public class Alliance : SoftDeletableEntity
     public decimal? CreditLimit { get; set; }
     /// <summary>WEEKLY, BIWEEKLY o MONTHLY: cada cuánto se liquida.</summary>
     public string SettlementPeriod { get; set; } = "MONTHLY";
+    /// <summary>FIXED (todo en CurrencyCode) o EXCHANGE_RATE (mezcla con SecondaryCurrencyCode). Solo lo cambia el Super Admin.</summary>
+    public string CurrencyMode { get; set; } = "FIXED";
+    public string? SecondaryCurrencyCode { get; set; }
+    /// <summary>Unidades de CurrencyCode por 1 unidad de SecondaryCurrencyCode.</summary>
+    public decimal? ExchangeRate { get; set; }
 
     public Company? OperatorCompany { get; set; }
     public Company? ReservantCompany { get; set; }

@@ -23,12 +23,14 @@ public sealed record CancellationPolicyInfo(decimal NoShowPenaltyPercent, IReadO
 
 /// <summary>
 /// Condiciones de la alianza para reservar un horario: comisión que aplica (la del tour o la general), crédito y
-/// política de cancelación. CreditAvailable es null si la alianza no tiene límite.
+/// política de cancelación. CreditAvailable es null si la alianza no tiene límite. ExchangeRate: unidades de
+/// AllianceCurrencyCode por 1 unidad de CurrencyCode (1 si es la misma moneda).
 /// </summary>
 public sealed record BookingTermsDto(
     Guid AllianceId, decimal UnitPrice, string CurrencyCode,
     string CommissionType, decimal CommissionValue, string CommissionCurrencyCode, bool TourSpecificCommission,
     IReadOnlyList<string> AllowedPaymentModes,
+    decimal ExchangeRate,
     bool CreditEnabled, decimal? CreditLimit, decimal CreditUsed, decimal? CreditAvailable, string AllianceCurrencyCode,
     CancellationPolicyInfo CancellationPolicy);
 

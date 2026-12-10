@@ -20,12 +20,16 @@ public sealed record BalanceRowDto(
     decimal PendingNet, decimal InProcessNet, decimal PaidNet,
     bool CreditEnabled, decimal? CreditLimit, decimal? CreditUsed);
 
-/// <summary>Una reserva en las cuentas entre aliados.</summary>
+/// <summary>
+/// Una reserva en las cuentas entre aliados. Los montos van en CurrencyCode (la moneda de liquidación). OriginalTotal y OriginalCurrencyCode son los de la reserva;
+/// ExchangeRate es el tipo de cambio copiado al reservar (1 si es la misma moneda).
+/// </summary>
 public sealed record LedgerLineDto(
     Guid ReservationId, DateOnly TourDate, string TourName, string BranchName, string Status, string PaymentMode,
     int Participants, decimal Total, decimal Charged, decimal Commission, decimal CollectedByReservant, decimal CollectedByOperator,
     decimal OperatorOwes, decimal ReservantOwes, decimal Net, string CurrencyCode,
-    Guid? SettlementId, string? SettlementStatus, string? ChargeAdjustmentReason);
+    Guid? SettlementId, string? SettlementStatus, string? ChargeAdjustmentReason,
+    decimal OriginalTotal, string OriginalCurrencyCode, decimal ExchangeRate);
 
 public sealed record SettlementDto(
     Guid SettlementId, Guid AllianceId, Guid OperatorCompanyId, string OperatorName, Guid ReservantCompanyId, string ReservantName,
@@ -62,10 +66,10 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
             }).ToDictionaryAsync(a => a.AllianceId, ct);
 
         var result = new List<BalanceRowDto>();
-        foreach (var g in lines.GroupBy(l => (l.Row.AllianceId, l.Row.CurrencyCode)))
+        foreach (var g in lines.GroupBy(l => (l.Row.AllianceId, CurrencyCode: l.Row.Currency)))
         {
             var a = alliances[g.Key.AllianceId];
-            var b = g.Select(l => (l.Row, Balance: l.Row.Balance)).ToList();
+            var b = g.Select(l => (l.Row, Balance: l.Row.SettledBalance)).ToList();
             decimal NetWhere(Func<string?, bool> state) => b.Where(x => state(x.Row.SettlementStatus)).Sum(x => x.Balance.Net);
             decimal? creditUsed = a.CreditEnabled && g.Key.CurrencyCode == a.CurrencyCode
                 ? await Ledger.CreditUsedAsync(db, a.AllianceId, a.CurrencyCode, null, ct) : null;
@@ -104,7 +108,7 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
         if (from is { } f) q = q.Where(r => r.TourDate >= f);
         if (to is { } t) q = q.Where(r => r.TourDate <= t);
         if (allianceId is { } a) q = q.Where(r => r.AllianceId == a);
-        if (!string.IsNullOrWhiteSpace(currency)) q = q.Where(r => r.CurrencyCode == currency.ToUpper());
+        if (!string.IsNullOrWhiteSpace(currency)) q = q.Where(r => (r.SettlementCurrencyCode ?? r.CurrencyCode) == currency.ToUpper());
         return await LoadLinesAsync(q, ct);
     }
 
@@ -115,7 +119,8 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
             {
                 Row = new LedgerRow(r.ReservationId, r.AllianceId, r.ReservationStatus!.Code, r.PaymentMode, r.TourDate,
                     r.PriceSnapshot, r.NumberOfParticipants, r.CurrencyCode, r.CommissionAmountSnapshot,
-                    r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement != null ? r.Settlement.Status : null, r.CommissionOverride),
+                    r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement != null ? r.Settlement.Status : null, r.CommissionOverride,
+                    r.SettlementCurrencyCode, r.ExchangeRateSnapshot),
                 TourName = r.TourSchedule!.Tour!.Name,
                 BranchName = r.Branch!.Name,
                 r.ChargeAdjustmentReason,
@@ -127,10 +132,12 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
 
     private static LedgerLineDto ToLine(Line l)
     {
-        var b = l.Row.Balance;
-        return new LedgerLineDto(l.Row.ReservationId, l.Row.TourDate, l.TourName, l.BranchName, l.Row.Status, l.Row.PaymentMode,
-            l.Row.Participants, l.Row.Total, b.Charged, b.Commission, b.CollectedByReservant, b.CollectedByOperator,
-            b.OperatorOwes, b.ReservantOwes, b.Net, l.Row.CurrencyCode, l.Row.SettlementId, l.Row.SettlementStatus, l.Adjustment);
+        var row = l.Row;
+        var b = row.SettledBalance;
+        return new LedgerLineDto(row.ReservationId, row.TourDate, l.TourName, l.BranchName, row.Status, row.PaymentMode,
+            row.Participants, Math.Round(row.Total * row.Rate, 2, MidpointRounding.AwayFromZero), b.Charged, b.Commission,
+            b.CollectedByReservant, b.CollectedByOperator, b.OperatorOwes, b.ReservantOwes, b.Net, row.Currency,
+            row.SettlementId, row.SettlementStatus, l.Adjustment, row.Total, row.CurrencyCode, row.Rate);
     }
 
     // ---------- Liquidaciones ----------
@@ -171,19 +178,20 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
             await uow.LockAllianceAsync(alliance.AllianceId, tct);
             var settleable = PaymentRules.Settleable.ToArray();
             var reservations = await db.Reservations
-                .Where(x => x.AllianceId == alliance.AllianceId && x.CurrencyCode == r.CurrencyCode && x.SettlementId == null
+                .Where(x => x.AllianceId == alliance.AllianceId && (x.SettlementCurrencyCode ?? x.CurrencyCode) == r.CurrencyCode && x.SettlementId == null
                     && x.TourDate >= r.PeriodFrom && x.TourDate <= r.PeriodTo && settleable.Contains(x.ReservationStatus!.Code))
                 .Include(x => x.ReservationStatus)
                 .ToListAsync(tct);
             var rows = reservations
                 .Select(x => (Entity: x, Row: new LedgerRow(x.ReservationId, x.AllianceId, x.ReservationStatus!.Code, x.PaymentMode, x.TourDate,
-                    x.PriceSnapshot, x.NumberOfParticipants, x.CurrencyCode, x.CommissionAmountSnapshot, x.PenaltyPercent, x.ChargedAmount, null, null, x.CommissionOverride)))
+                    x.PriceSnapshot, x.NumberOfParticipants, x.CurrencyCode, x.CommissionAmountSnapshot, x.PenaltyPercent, x.ChargedAmount, null, null, x.CommissionOverride,
+                    x.SettlementCurrencyCode, x.ExchangeRateSnapshot)))
                 .Where(x => x.Row.Charged > 0)
                 .ToList();
             if (rows.Count == 0)
                 throw new BusinessRuleException("nothing_to_settle", "There are no finished reservations pending settlement in that period.");
 
-            var balances = rows.Select(x => x.Row.Balance).ToList();
+            var balances = rows.Select(x => x.Row.SettledBalance).ToList();
             var settlement = new Settlement
             {
                 SettlementId = Guid.CreateVersion7(),

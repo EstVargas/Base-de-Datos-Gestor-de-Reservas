@@ -9,10 +9,13 @@ namespace GestorReservas.Application.Alliances;
 /// <param name="CreditEnabled">La reservante puede vender a crédito (el cliente le paga a ella y ella liquida después).</param>
 /// <param name="CreditLimit">Máximo pendiente a crédito, en la moneda de la alianza. Null = sin límite.</param>
 /// <param name="SettlementPeriod">WEEKLY, BIWEEKLY o MONTHLY. Null = MONTHLY.</param>
+/// <param name="CurrencyMode">FIXED (todo en CurrencyCode, por defecto) o EXCHANGE_RATE (mezcla con SecondaryCurrencyCode).</param>
+/// <param name="ExchangeRate">Unidades de CurrencyCode por 1 unidad de SecondaryCurrencyCode.</param>
 public sealed record AllianceRequest(
     Guid? OperatorCompanyId, Guid ReservantCompanyId, string CommissionType, decimal CommissionValue,
     string CurrencyCode, DateOnly StartDate, DateOnly EndDate, string? Notes,
-    bool CreditEnabled = false, decimal? CreditLimit = null, string? SettlementPeriod = null);
+    bool CreditEnabled = false, decimal? CreditLimit = null, string? SettlementPeriod = null,
+    string? CurrencyMode = null, string? SecondaryCurrencyCode = null, decimal? ExchangeRate = null);
 
 /// <summary>Comisión de un tour dentro de la alianza; reemplaza la comisión general para ese tour.</summary>
 public sealed record TourCommissionDto(Guid TourId, string? TourName, string CommissionType, decimal CommissionValue);
@@ -21,7 +24,8 @@ public sealed record AllianceDto(
     Guid AllianceId, Guid OperatorCompanyId, string OperatorName, Guid ReservantCompanyId, string ReservantName,
     string Status, string CommissionType, decimal CommissionValue, string CurrencyCode,
     DateOnly StartDate, DateOnly EndDate, string? Notes,
-    bool CreditEnabled, decimal? CreditLimit, string SettlementPeriod, IReadOnlyList<TourCommissionDto> TourCommissions);
+    bool CreditEnabled, decimal? CreditLimit, string SettlementPeriod, IReadOnlyList<TourCommissionDto> TourCommissions,
+    string CurrencyMode, string? SecondaryCurrencyCode, decimal? ExchangeRate);
 
 /// <summary>
 /// Alianzas comerciales (spec 2.13, 4.5). Las crea la operadora (o el Super Admin) con una reservante.
@@ -37,7 +41,8 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
         a.AllianceStatus!.Code, a.CommissionType, a.CommissionValue, a.CurrencyCode, a.StartDate, a.EndDate, a.Notes,
         a.CreditEnabled, a.CreditLimit, a.SettlementPeriod,
         a.TourCommissions.OrderBy(c => c.Tour!.Name)
-            .Select(c => new TourCommissionDto(c.TourId, c.Tour!.Name, c.CommissionType, c.CommissionValue)).ToList()));
+            .Select(c => new TourCommissionDto(c.TourId, c.Tour!.Name, c.CommissionType, c.CommissionValue)).ToList(),
+        a.CurrencyMode, a.SecondaryCurrencyCode, a.ExchangeRate));
 
     public async Task<IReadOnlyList<AllianceDto>> ListAsync(string? status, CancellationToken ct)
     {
@@ -78,6 +83,9 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
     {
         Validate(r);
         var alliance = await LoadForOperatorAsync(id, ct);
+        // Decisión 2026-12-10: la moneda se elige al crear la alianza; después solo el Super Admin la cambia.
+        if (!user.IsSuperAdmin && CurrencyChanged(alliance, r))
+            throw new ForbiddenException("Only the Super Admin can change the alliance currency or exchange rate.");
         var active = await catalogs.IdAsync<AllianceStatus>(Codes.Status.Active, ct);
         if (alliance.AllianceStatusId == active)
             await EnsureNoOverlapAsync(alliance.OperatorCompanyId, alliance.ReservantCompanyId, r.StartDate, r.EndDate, id, active, ct);
@@ -162,6 +170,11 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
             .Check(r.StartDate <= r.EndDate, "endDate", "Must be on or after the start date.")
             .MaxLength(r.Notes, "notes", 1000)
             .Check(r.CreditLimit is null or >= 0, "creditLimit", "Can't be negative.")
+            .Check(r.CurrencyMode is null || Codes.CurrencyMode.All.Contains(r.CurrencyMode.Trim().ToUpperInvariant()),
+                "currencyMode", "Use FIXED or EXCHANGE_RATE.")
+            .Check(!IsExchange(r) || (r.SecondaryCurrencyCode is { Length: 3 } sc && sc.All(char.IsAsciiLetterUpper) && sc != r.CurrencyCode),
+                "secondaryCurrencyCode", "Pick a second currency, different from the alliance currency.")
+            .Check(!IsExchange(r) || r.ExchangeRate > 0, "exchangeRate", "Must be more than 0.")
             .Check(r.SettlementPeriod is null || Codes.SettlementPeriod.All.Contains(r.SettlementPeriod.Trim().ToUpperInvariant()),
                 "settlementPeriod", "Use WEEKLY, BIWEEKLY or MONTHLY.")
             .ThrowIfInvalid();
@@ -178,7 +191,17 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
         a.CreditEnabled = r.CreditEnabled;
         a.CreditLimit = r.CreditEnabled ? r.CreditLimit : null;
         a.SettlementPeriod = r.SettlementPeriod?.Trim().ToUpperInvariant() ?? Codes.SettlementPeriod.Monthly;
+        a.CurrencyMode = IsExchange(r) ? Codes.CurrencyMode.ExchangeRate : Codes.CurrencyMode.Fixed;
+        a.SecondaryCurrencyCode = IsExchange(r) ? r.SecondaryCurrencyCode : null;
+        a.ExchangeRate = IsExchange(r) ? r.ExchangeRate : null;
     }
+
+    private static bool IsExchange(AllianceRequest r) => r.CurrencyMode?.Trim().ToUpperInvariant() == Codes.CurrencyMode.ExchangeRate;
+
+    private static bool CurrencyChanged(Alliance a, AllianceRequest r) =>
+        a.CurrencyCode != r.CurrencyCode
+        || a.CurrencyMode != (IsExchange(r) ? Codes.CurrencyMode.ExchangeRate : Codes.CurrencyMode.Fixed)
+        || (IsExchange(r) && (a.SecondaryCurrencyCode != r.SecondaryCurrencyCode || a.ExchangeRate != r.ExchangeRate));
 
     private async Task EnsureTypeAsync(Guid companyId, string type, string field, CancellationToken ct)
     {

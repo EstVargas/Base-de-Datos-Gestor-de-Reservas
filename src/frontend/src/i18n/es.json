@@ -123,7 +123,8 @@
     "in_settlement": "La reserva está en una liquidación. Rechace la liquidación para poder cambiarla.",
     "not_final": "Solo las reservas completadas, canceladas o no-show tienen un cobro final.",
     "nothing_to_settle": "No hay reservas terminadas pendientes de liquidar en ese período.",
-    "period_not_closed": "Una liquidación solo puede incluir tours hasta hoy."
+    "period_not_closed": "Una liquidación solo puede incluir tours hasta hoy.",
+    "currency_not_allowed": "Esta alianza no trabaja en la moneda de este tour."
   },
   "status": {
     "ACTIVE": "Activo",
@@ -203,7 +204,17 @@
       "WEEKLY": "Semanal",
       "BIWEEKLY": "Quincenal",
       "MONTHLY": "Mensual"
-    }
+    },
+    "currencyMode": "Moneda",
+    "currencyModes": {
+      "FIXED": "Moneda fija",
+      "EXCHANGE_RATE": "Dos monedas con tipo de cambio"
+    },
+    "mainCurrency": "Moneda de la alianza",
+    "secondaryCurrency": "Segunda moneda",
+    "exchangeRate": "Tipo de cambio",
+    "exchangeRateHint": "Cuántos {{main}} vale 1 {{secondary}}. Saldos y liquidaciones van en {{main}}.",
+    "currencyLocked": "Solo el Super Admin puede cambiar la moneda."
   },
   "user": {
     "new": "Nuevo usuario",
@@ -516,6 +527,7 @@
     "markPaid": "Marcar como pagada",
     "reference": "Referencia del pago",
     "paidHelp": "Quien recibe el dinero confirma que lo recibió.",
-    "rejectedReleased": "Liquidación rechazada: sus reservas volvieron a quedar pendientes."
+    "rejectedReleased": "Liquidación rechazada: sus reservas volvieron a quedar pendientes.",
+    "converted": "total {{amount}} · cambio {{rate}}"
   }
 }

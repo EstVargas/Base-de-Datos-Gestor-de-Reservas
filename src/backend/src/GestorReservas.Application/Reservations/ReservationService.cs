@@ -84,7 +84,8 @@ public sealed class ReservationService(
     {
         var total = r.PriceSnapshot * r.NumberOfParticipants;
         var row = new LedgerRow(r.ReservationId, r.AllianceId, status, r.PaymentMode, r.TourDate, r.PriceSnapshot, r.NumberOfParticipants,
-            r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride);
+            r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride,
+            r.SettlementCurrencyCode, r.ExchangeRateSnapshot);
         var final = PaymentRules.Settleable.Contains(status) || status == Rejected;
         var balance = final ? row.Balance : null;
         var operatorSide = user.IsSuperAdmin || user.CompanyId == r.Alliance!.OperatorCompanyId;
@@ -112,7 +113,7 @@ public sealed class ReservationService(
         return new BookingTermsDto(
             alliance.AllianceId, schedule.CurrentPrice, schedule.CurrencyCode,
             commission.Type, commission.Value, commission.Currency, commission.TourSpecific,
-            AllowedModes(alliance, schedule.CurrencyCode, commission.Currency),
+            AllowedModes(alliance, schedule.CurrencyCode, commission.Currency, commission.Rate), commission.Rate,
             alliance.CreditEnabled, alliance.CreditLimit, used,
             alliance.CreditLimit is { } limit ? Math.Max(0, limit - used) : null, alliance.CurrencyCode,
             PolicyInfo(PolicyOf(schedule.Tour)));
@@ -138,7 +139,7 @@ public sealed class ReservationService(
             await uow.LockScheduleAsync(target.Schedule.TourScheduleId, tct);
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, null, tct);
             await uow.LockAllianceAsync(alliance.AllianceId, tct);
-            await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency,
+            await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
                 target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
 
             var reservation = new Reservation
@@ -161,6 +162,9 @@ public sealed class ReservationService(
                 CommissionCurrencyCode = commission.Currency,
                 PaymentMode = mode,
                 CancellationPolicySnapshot = PolicyOf(target.Schedule.Tour!, policy).ToJson(),
+                // Se liquida en la moneda de la alianza, con el tipo de cambio de hoy.
+                SettlementCurrencyCode = alliance.CurrencyCode,
+                ExchangeRateSnapshot = commission.Rate,
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
@@ -210,6 +214,7 @@ public sealed class ReservationService(
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, reservation.ReservationId, tct);
             await uow.LockAllianceAsync(reservation.AllianceId, tct);
             await EnsurePaymentModeAsync(mode, reservation.Alliance!, reservation.CurrencyCode, reservation.CommissionCurrencyCode,
+                (reservation.SettlementCurrencyCode ?? reservation.CurrencyCode) == reservation.Alliance!.CurrencyCode ? reservation.ExchangeRateSnapshot ?? 1m : null,
                 reservation.PriceSnapshot * count, newCommission, reservation.ReservationId, tct);
 
             reservation.TourScheduleId = req.TourScheduleId;
@@ -334,17 +339,29 @@ public sealed class ReservationService(
 
     // ---------- Ayudantes ----------
 
-    private sealed record CommissionTerms(string Type, decimal Value, string Currency, bool TourSpecific);
+    private sealed record CommissionTerms(string Type, decimal Value, string Currency, bool TourSpecific, decimal Rate);
 
-    /// <summary>La comisión del tour en la alianza si existe; si no, la general. FIXED está en la moneda de la alianza.</summary>
+    /// <summary>
+    /// La comisión del tour en la alianza si existe; si no, la general. Un monto FIXED está en la moneda de la alianza y
+    /// se pasa a la moneda del tour con el tipo de cambio, así la comisión siempre queda en la moneda del tour.
+    /// </summary>
     private async Task<CommissionTerms> CommissionForAsync(Alliance alliance, Guid tourId, string tourCurrency, CancellationToken ct)
     {
+        var rate = RateOrThrow(alliance, tourCurrency);
         var specific = await db.AllianceTourCommissions.IgnoreQueryFilters([QueryFilters.Tenant])
             .FirstOrDefaultAsync(c => c.AllianceId == alliance.AllianceId && c.TourId == tourId, ct);
         var type = specific?.CommissionType ?? alliance.CommissionType;
         var value = specific?.CommissionValue ?? alliance.CommissionValue;
-        return new(type, value, type == "PERCENTAGE" ? tourCurrency : alliance.CurrencyCode, specific is not null);
+        if (type == "FIXED" && rate != 1m) value = Math.Round(value / rate, 2, MidpointRounding.AwayFromZero);
+        return new(type, value, tourCurrency, specific is not null, rate);
     }
+
+    /// <summary>Moneda de la alianza (decisión 2026-12-10): FIXED solo acepta tours en su moneda; EXCHANGE_RATE también la secundaria.</summary>
+    private static decimal RateOrThrow(Alliance alliance, string tourCurrency) =>
+        PaymentRules.RateFor(alliance.CurrencyMode, alliance.CurrencyCode, alliance.SecondaryCurrencyCode, alliance.ExchangeRate, tourCurrency)
+        ?? throw new BusinessRuleException("currency_not_allowed", alliance.CurrencyMode == Codes.CurrencyMode.Fixed
+            ? $"This alliance works only in {alliance.CurrencyCode} and this tour is priced in {tourCurrency}."
+            : $"This alliance works in {alliance.CurrencyCode} and {alliance.SecondaryCurrencyCode}; this tour is priced in {tourCurrency}.");
 
     private static CancellationPolicy PolicyOf(Tour tour, IEnumerable<TourCancellationRule>? rules = null) =>
         new(tour.NoShowPenaltyPercent, (rules ?? tour.CancellationRules)
@@ -363,25 +380,26 @@ public sealed class ReservationService(
     /// Cobrar la comisión aparte o vender a crédito solo tiene sentido si la comisión está en la misma moneda que el tour.
     /// El crédito además lo debe permitir la alianza, en su moneda, y sin pasar el límite.
     /// </summary>
-    private static IReadOnlyList<string> AllowedModes(Alliance alliance, string tourCurrency, string commissionCurrency)
+    /// <param name="rate">Tipo de cambio a la moneda de la alianza; null si la reserva no se liquida en ella (reservas viejas).</param>
+    private static IReadOnlyList<string> AllowedModes(Alliance alliance, string tourCurrency, string commissionCurrency, decimal? rate)
     {
         var modes = new List<string> { Codes.PaymentMode.FullAtTour };
         if (tourCurrency != commissionCurrency) return modes;
         modes.Add(Codes.PaymentMode.CommissionPrepaid);
-        if (alliance.CreditEnabled && tourCurrency == alliance.CurrencyCode) modes.Add(Codes.PaymentMode.Credit);
+        if (alliance.CreditEnabled && rate is not null) modes.Add(Codes.PaymentMode.Credit);
         return modes;
     }
 
-    private async Task EnsurePaymentModeAsync(string mode, Alliance alliance, string tourCurrency, string commissionCurrency,
+    private async Task EnsurePaymentModeAsync(string mode, Alliance alliance, string tourCurrency, string commissionCurrency, decimal? rate,
         decimal total, decimal commission, Guid? reservationId, CancellationToken ct)
     {
-        if (!AllowedModes(alliance, tourCurrency, commissionCurrency).Contains(mode))
+        if (!AllowedModes(alliance, tourCurrency, commissionCurrency, rate).Contains(mode))
             throw new BusinessRuleException("payment_mode_not_allowed", mode == Codes.PaymentMode.Credit
-                ? "This alliance doesn't allow credit for this tour (credit must be enabled and in the alliance's currency)."
+                ? "This alliance doesn't allow credit for this reservation."
                 : "The commission is in another currency, so the client must pay the full amount at the tour.");
         if (mode != Codes.PaymentMode.Credit || alliance.CreditLimit is not { } limit) return;
         var used = await Ledger.CreditUsedAsync(db, alliance.AllianceId, alliance.CurrencyCode, reservationId, ct);
-        var needed = PaymentRules.CreditExposure(total, commission);
+        var needed = Math.Round(PaymentRules.CreditExposure(total, commission) * (rate ?? 1m), 2, MidpointRounding.AwayFromZero);
         if (used + needed > limit)
             throw new BusinessRuleException("credit_limit_exceeded",
                 $"Credit limit exceeded: {used:0.00} of {limit:0.00} {alliance.CurrencyCode} is used and this reservation needs {needed:0.00}.");

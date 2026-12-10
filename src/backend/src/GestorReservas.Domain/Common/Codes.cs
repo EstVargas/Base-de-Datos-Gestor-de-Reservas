@@ -39,6 +39,13 @@ public static class Codes
         public const string Rejected = "REJECTED";
     }
 
+    public static class CurrencyMode
+    {
+        public const string Fixed = "FIXED";
+        public const string ExchangeRate = "EXCHANGE_RATE";
+        public static readonly string[] All = [Fixed, ExchangeRate];
+    }
+
     public static class SettlementPeriod
     {
         public const string Weekly = "WEEKLY";

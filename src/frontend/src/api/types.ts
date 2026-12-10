@@ -97,7 +97,13 @@ export interface Alliance {
   creditLimit: number | null;
   settlementPeriod: SettlementPeriod;
   tourCommissions: TourCommission[];
+  currencyMode: CurrencyMode;
+  secondaryCurrencyCode: string | null;
+  /** Unidades de currencyCode por 1 unidad de secondaryCurrencyCode. */
+  exchangeRate: number | null;
 }
+
+export type CurrencyMode = 'FIXED' | 'EXCHANGE_RATE';
 
 export type SettlementPeriod = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
 export type PaymentMode = 'FULL_AT_TOUR' | 'COMMISSION_PREPAID' | 'CREDIT';
@@ -122,6 +128,9 @@ export interface AllianceInput {
   creditEnabled: boolean;
   creditLimit: number | null;
   settlementPeriod: SettlementPeriod;
+  currencyMode: CurrencyMode;
+  secondaryCurrencyCode: string | null;
+  exchangeRate: number | null;
 }
 
 export interface User {
@@ -288,6 +297,8 @@ export interface BookingTerms {
   commissionCurrencyCode: string;
   tourSpecificCommission: boolean;
   allowedPaymentModes: PaymentMode[];
+  /** Unidades de la moneda de la alianza por 1 unidad de la moneda del tour. */
+  exchangeRate: number;
   creditEnabled: boolean;
   creditLimit: number | null;
   creditUsed: number;
@@ -361,6 +372,9 @@ export interface LedgerLine {
   settlementId: string | null;
   settlementStatus: SettlementStatus | null;
   chargeAdjustmentReason: string | null;
+  originalTotal: number;
+  originalCurrencyCode: string;
+  exchangeRate: number;
 }
 
 export interface Settlement {

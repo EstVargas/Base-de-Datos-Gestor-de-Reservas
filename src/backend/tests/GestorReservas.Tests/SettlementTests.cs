@@ -28,7 +28,9 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
     private sealed record Setup(Guid AllianceId, Guid ReservantId, Guid TourId, Guid ScheduleId, string AgentEmail, string AdminEmail);
 
     /// <summary>Reservante nueva aliada con la operadora A (10 %), un tour nuevo de A con un horario de 100 USD.</summary>
-    private async Task<Setup> NewSetupAsync(bool credit = false, decimal? creditLimit = null)
+    private async Task<Setup> NewSetupAsync(bool credit = false, decimal? creditLimit = null,
+        string currency = "USD", string? currencyMode = null, string? secondary = null, decimal? rate = null,
+        string commissionType = "PERCENTAGE", decimal commissionValue = 10m)
     {
         var code = "R" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var sa = await fx.ClientAsync(SuperAdminEmail);
@@ -44,7 +46,8 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var adminA = await fx.ClientAsync("admin.a@test.local");
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var alliance = await PostAsync<AllianceDto>(adminA, "/api/alliances", new AllianceRequest(
-            null, company.CompanyId, "PERCENTAGE", 10m, "USD", today, today.AddDays(60), null, credit, creditLimit, "WEEKLY"));
+            null, company.CompanyId, commissionType, commissionValue, currency, today, today.AddDays(60), null, credit, creditLimit, "WEEKLY",
+            currencyMode, secondary, rate));
 
         var op = await fx.ClientAsync("operator.a@test.local");
         var tour = await PostAsync<TourDto>(op, "/api/tours", new TourRequest(null, code, "Tour " + code, null, 120, null, null));
@@ -212,6 +215,43 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var pendingLines = await adminA.GetFromJsonAsync<List<LedgerLineDto>>(
             $"/api/settlements/lines?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&allianceId={s.AllianceId}&state=pending");
         Assert.Empty(pendingLines!);
+    }
+
+    [Fact]
+    public async Task A_fixed_currency_alliance_only_books_tours_in_its_currency()
+    {
+        var s = await NewSetupAsync(currency: "CRC");
+        await AssertProblem(await BookAsync(s, 1, null), HttpStatusCode.UnprocessableEntity, "currency_not_allowed");
+    }
+
+    [Fact]
+    public async Task An_exchange_rate_alliance_settles_everything_in_its_currency()
+    {
+        // Alianza en colones que también acepta dólares a 500. Comisión fija de 2 500 colones por persona = 5 USD.
+        var s = await NewSetupAsync(credit: true, creditLimit: 100_000m, currency: "CRC", currencyMode: "EXCHANGE_RATE",
+            secondary: "USD", rate: 500m, commissionType: "FIXED", commissionValue: 2500m);
+        var r = await BookOkAsync(s, 2, "CREDIT");
+        Assert.Equal(("USD", 10m), (r.CommissionCurrencyCode, r.CommissionAmount));
+
+        var op = await fx.ClientAsync("operator.a@test.local");
+        var adminA = await fx.ClientAsync("admin.a@test.local");
+        var sa = await fx.ClientAsync(SuperAdminEmail);
+        await ActAsync(op, r.ReservationId, "confirm");
+        fx.Clock.Advance(TimeSpan.FromDays(15));
+        await ActAsync(op, r.ReservationId, "complete");
+
+        var balance = (await adminA.GetFromJsonAsync<List<BalanceRowDto>>(
+            $"/api/settlements/balances?from={InTwoWeeks:yyyy-MM-dd}&to={InTwoWeeks:yyyy-MM-dd}&allianceId={s.AllianceId}"))!.Single();
+        // A crédito: (200 - 10) USD x 500 = 95 000 colones.
+        Assert.Equal(("CRC", 95_000m, 95_000m), (balance.CurrencyCode, balance.ReservantOwes, balance.CreditUsed!.Value));
+
+        // Solo el Super Admin cambia la moneda o el tipo de cambio.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var change = new AllianceRequest(null, s.ReservantId, "FIXED", 2500m, "CRC", today, today.AddDays(60), null, true, 100_000m, "WEEKLY",
+            "EXCHANGE_RATE", "USD", 510m);
+        Assert.Equal(HttpStatusCode.Forbidden, (await adminA.PutAsJsonAsync($"/api/alliances/{s.AllianceId}", change)).StatusCode);
+        var updated = await PutAsync<AllianceDto>(sa, $"/api/alliances/{s.AllianceId}", change with { OperatorCompanyId = fx.Data.CompanyA });
+        Assert.Equal(510m, updated.ExchangeRate);
     }
 
     [Fact]

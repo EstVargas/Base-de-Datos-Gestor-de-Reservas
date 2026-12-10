@@ -87,6 +87,20 @@ public static class PaymentRules
         };
     }
 
+    /// <summary>Pasa un saldo a la moneda de liquidación con el tipo de cambio copiado en la reserva.</summary>
+    public static ReservationBalance Convert(ReservationBalance b, decimal rate) => rate == 1m ? b : new(
+        Round(b.Charged * rate), Round(b.Commission * rate), Round(b.CollectedByReservant * rate),
+        Round(b.CollectedByOperator * rate), Round(b.OperatorOwes * rate), Round(b.ReservantOwes * rate));
+
+    /// <summary>
+    /// Tipo de cambio para reservar en tourCurrency dentro de la alianza: unidades de la moneda de la alianza por 1
+    /// unidad de tourCurrency. Null si la alianza no acepta esa moneda (FIXED solo acepta la suya).
+    /// </summary>
+    public static decimal? RateFor(string currencyMode, string allianceCurrency, string? secondaryCurrency, decimal? exchangeRate, string tourCurrency) =>
+        tourCurrency == allianceCurrency ? 1m
+        : currencyMode == Codes.CurrencyMode.ExchangeRate && tourCurrency == secondaryCurrency && exchangeRate > 0 ? exchangeRate
+        : null;
+
     /// <summary>Período de liquidación que contiene la fecha (semana lunes-domingo, quincena 1-15 y 16-fin, o mes).</summary>
     public static (DateOnly From, DateOnly To) PeriodContaining(string period, DateOnly date) => period switch
     {

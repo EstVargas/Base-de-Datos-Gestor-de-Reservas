@@ -107,6 +107,10 @@ public class Reservation : SoftDeletableEntity
     public string? ChargeAdjustmentReason { get; set; }
     /// <summary>Comisión final fijada por un administrador. Null = proporcional a lo cobrado.</summary>
     public decimal? CommissionOverride { get; set; }
+    /// <summary>Moneda en que se liquida (la de la alianza al reservar). Null en reservas anteriores = CurrencyCode.</summary>
+    public string? SettlementCurrencyCode { get; set; }
+    /// <summary>Unidades de SettlementCurrencyCode por 1 unidad de CurrencyCode, copiado al reservar.</summary>
+    public decimal? ExchangeRateSnapshot { get; set; }
     public Guid? SettlementId { get; set; }
 
     public Alliance? Alliance { get; set; }

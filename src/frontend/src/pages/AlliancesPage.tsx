@@ -69,10 +69,18 @@ export function AlliancesPage() {
             { header: t('companyType.RESERVANT'), cell: (a) => a.reservantName },
             {
               header: t('alliance.commission'),
-              cell: (a) =>
-                a.commissionType === 'PERCENTAGE'
-                  ? `${a.commissionValue}%`
-                  : t('alliance.perPerson', { amount: fmt.money(a.commissionValue, a.currencyCode) }),
+              cell: (a) => (
+                <>
+                  {a.commissionType === 'PERCENTAGE'
+                    ? `${a.commissionValue}%`
+                    : t('alliance.perPerson', { amount: fmt.money(a.commissionValue, a.currencyCode) })}
+                  <div className="muted small">
+                    {a.currencyMode === 'EXCHANGE_RATE'
+                      ? `${a.currencyCode} + ${a.secondaryCurrencyCode} · 1 ${a.secondaryCurrencyCode} = ${a.exchangeRate} ${a.currencyCode}`
+                      : a.currencyCode}
+                  </div>
+                </>
+              ),
             },
             {
               header: t('alliance.byTour'),
@@ -276,7 +284,15 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
       creditEnabled: z.boolean(),
       creditLimit: z.string().optional(),
       settlementPeriod: z.enum(['WEEKLY', 'BIWEEKLY', 'MONTHLY']),
+      currencyMode: z.enum(['FIXED', 'EXCHANGE_RATE']),
+      secondaryCurrencyCode: z.string().optional(),
+      exchangeRate: z.string().optional(),
     })
+    .refine((v) => v.currencyMode !== 'EXCHANGE_RATE' || /^[A-Za-z]{3}$/.test(v.secondaryCurrencyCode ?? ''), {
+      path: ['secondaryCurrencyCode'],
+      message: t('validation.currency'),
+    })
+    .refine((v) => v.currencyMode !== 'EXCHANGE_RATE' || Number(v.exchangeRate) > 0, { path: ['exchangeRate'], message: t('validation.positive') })
     .refine((v) => !v.creditLimit || Number(v.creditLimit) >= 0, { path: ['creditLimit'], message: t('validation.notNegative') })
     .refine((v) => v.commissionType !== 'PERCENTAGE' || v.commissionValue <= 100, {
       path: ['commissionValue'],
@@ -300,11 +316,19 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
       creditEnabled: initial?.creditEnabled ?? false,
       creditLimit: initial?.creditLimit != null ? String(initial.creditLimit) : '',
       settlementPeriod: initial?.settlementPeriod ?? 'MONTHLY',
+      currencyMode: initial?.currencyMode ?? 'FIXED',
+      secondaryCurrencyCode: initial?.secondaryCurrencyCode ?? '',
+      exchangeRate: initial?.exchangeRate != null ? String(initial.exchangeRate) : '',
     },
   });
   const e = formState.errors;
   const type = watch('commissionType');
   const creditEnabled = watch('creditEnabled');
+  const currencyMode = watch('currencyMode');
+  const mainCurrency = watch('currencyCode');
+  const secondaryCurrency = watch('secondaryCurrencyCode');
+  // Decisión 2026-12-10: la moneda se elige al crear; después solo el Super Admin la cambia.
+  const currencyLocked = !!initial && !isSuperAdmin;
 
   const save = useMutation({
     mutationFn: (v: AllianceInput) =>
@@ -326,6 +350,9 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
         creditEnabled: v.creditEnabled,
         creditLimit: v.creditEnabled && v.creditLimit ? Number(v.creditLimit) : null,
         settlementPeriod: v.settlementPeriod,
+        currencyMode: v.currencyMode,
+        secondaryCurrencyCode: v.currencyMode === 'EXCHANGE_RATE' ? (v.secondaryCurrencyCode ?? '').toUpperCase() : null,
+        exchangeRate: v.currencyMode === 'EXCHANGE_RATE' ? Number(v.exchangeRate) : null,
       });
       onDone();
     } catch (err) {
@@ -371,10 +398,45 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
         >
           <input type="number" step="0.01" min="0" inputMode="decimal" {...register('commissionValue')} />
         </Field>
-        <Field label={t('common.currency')} error={e.currencyCode?.message}>
-          <CurrencyInput {...register('currencyCode')} />
-        </Field>
-        <span />
+        {currencyLocked && initial ? (
+          // Bloqueado para quien no es Super Admin: se muestra como texto y se envían los valores actuales.
+          <Field label={t('alliance.currencyMode')} hint={t('alliance.currencyLocked')} wide>
+            <input
+              readOnly
+              value={
+                initial.currencyMode === 'EXCHANGE_RATE'
+                  ? `${t('alliance.currencyModes.EXCHANGE_RATE')}: ${initial.currencyCode} + ${initial.secondaryCurrencyCode} (1 ${initial.secondaryCurrencyCode} = ${initial.exchangeRate} ${initial.currencyCode})`
+                  : `${t('alliance.currencyModes.FIXED')}: ${initial.currencyCode}`
+              }
+            />
+          </Field>
+        ) : (
+          <>
+            <Field label={t('alliance.currencyMode')} error={e.currencyMode?.message}>
+              <select {...register('currencyMode')}>
+                <option value="FIXED">{t('alliance.currencyModes.FIXED')}</option>
+                <option value="EXCHANGE_RATE">{t('alliance.currencyModes.EXCHANGE_RATE')}</option>
+              </select>
+            </Field>
+            <Field label={t('alliance.mainCurrency')} error={e.currencyCode?.message}>
+              <CurrencyInput {...register('currencyCode')} />
+            </Field>
+            {currencyMode === 'EXCHANGE_RATE' ? (
+              <>
+                <Field label={t('alliance.secondaryCurrency')} error={e.secondaryCurrencyCode?.message}>
+                  <CurrencyInput {...register('secondaryCurrencyCode')} />
+                </Field>
+                <Field
+                  label={t('alliance.exchangeRate')}
+                  error={e.exchangeRate?.message}
+                  hint={t('alliance.exchangeRateHint', { secondary: (secondaryCurrency || '?').toUpperCase(), main: (mainCurrency || '?').toUpperCase() })}
+                >
+                  <input type="number" step="0.000001" min="0" inputMode="decimal" {...register('exchangeRate')} />
+                </Field>
+              </>
+            ) : null}
+          </>
+        )}
         <Field label={t('alliance.startDate')} error={e.startDate?.message}>
           <input type="date" {...register('startDate')} />
         </Field>

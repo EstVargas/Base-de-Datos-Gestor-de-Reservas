@@ -9,11 +9,25 @@ IF COL_LENGTH('dbo.Alliance', 'CreditEnabled') IS NULL
     ALTER TABLE dbo.Alliance ADD CreditEnabled BIT NOT NULL CONSTRAINT DF_Alliance_CreditEnabled DEFAULT 0;
 IF COL_LENGTH('dbo.Alliance', 'CreditLimit') IS NULL
     ALTER TABLE dbo.Alliance ADD CreditLimit DECIMAL(18,2) NULL;
+-- Moneda de la alianza (decisión 2026-12-10, solo el Super Admin la cambia):
+--   FIXED          todo en la moneda de la alianza (CurrencyCode); solo se reservan tours en esa moneda.
+--   EXCHANGE_RATE  se mezclan la moneda de la alianza y SecondaryCurrencyCode, convertidas con ExchangeRate
+--                  (unidades de CurrencyCode por 1 unidad de SecondaryCurrencyCode). Saldos y liquidaciones van en CurrencyCode.
+IF COL_LENGTH('dbo.Alliance', 'CurrencyMode') IS NULL
+    ALTER TABLE dbo.Alliance ADD CurrencyMode NVARCHAR(20) NOT NULL CONSTRAINT DF_Alliance_CurrencyMode DEFAULT 'FIXED';
+IF COL_LENGTH('dbo.Alliance', 'SecondaryCurrencyCode') IS NULL
+    ALTER TABLE dbo.Alliance ADD SecondaryCurrencyCode NVARCHAR(3) NULL;
+IF COL_LENGTH('dbo.Alliance', 'ExchangeRate') IS NULL
+    ALTER TABLE dbo.Alliance ADD ExchangeRate DECIMAL(18,6) NULL;
 IF COL_LENGTH('dbo.Alliance', 'SettlementPeriod') IS NULL
     ALTER TABLE dbo.Alliance ADD SettlementPeriod NVARCHAR(20) NOT NULL CONSTRAINT DF_Alliance_SettlementPeriod DEFAULT 'MONTHLY';
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Alliance_CreditLimit')
     ALTER TABLE dbo.Alliance ADD CONSTRAINT CK_Alliance_CreditLimit CHECK (CreditLimit IS NULL OR CreditLimit >= 0);
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Alliance_CurrencyMode')
+    ALTER TABLE dbo.Alliance ADD CONSTRAINT CK_Alliance_CurrencyMode CHECK (
+        (CurrencyMode = 'FIXED' AND SecondaryCurrencyCode IS NULL AND ExchangeRate IS NULL)
+        OR (CurrencyMode = 'EXCHANGE_RATE' AND LEN(SecondaryCurrencyCode) = 3 AND SecondaryCurrencyCode <> CurrencyCode AND ExchangeRate > 0));
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Alliance_SettlementPeriod')
     ALTER TABLE dbo.Alliance ADD CONSTRAINT CK_Alliance_SettlementPeriod CHECK (SettlementPeriod IN ('WEEKLY','BIWEEKLY','MONTHLY'));
 GO
@@ -149,6 +163,12 @@ IF COL_LENGTH('dbo.Reservation', 'ChargeAdjustmentReason') IS NULL
 -- Null = comisión proporcional al monto cobrado.
 IF COL_LENGTH('dbo.Reservation', 'CommissionOverride') IS NULL
     ALTER TABLE dbo.Reservation ADD CommissionOverride DECIMAL(18,2) NULL;
+-- Moneda de liquidación (la de la alianza al reservar) y tipo de cambio copiado al reservar:
+-- unidades de SettlementCurrencyCode por 1 unidad de CurrencyCode. Null en reservas anteriores (= su propia moneda, 1:1).
+IF COL_LENGTH('dbo.Reservation', 'SettlementCurrencyCode') IS NULL
+    ALTER TABLE dbo.Reservation ADD SettlementCurrencyCode NVARCHAR(3) NULL;
+IF COL_LENGTH('dbo.Reservation', 'ExchangeRateSnapshot') IS NULL
+    ALTER TABLE dbo.Reservation ADD ExchangeRateSnapshot DECIMAL(18,6) NULL;
 IF COL_LENGTH('dbo.Reservation', 'SettlementId') IS NULL
     ALTER TABLE dbo.Reservation ADD SettlementId UNIQUEIDENTIFIER NULL;
 GO
@@ -160,6 +180,8 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_
     ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_ChargedAmount CHECK (ChargedAmount IS NULL OR ChargedAmount >= 0);
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_CommissionOverride')
     ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_CommissionOverride CHECK (CommissionOverride IS NULL OR CommissionOverride >= 0);
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Reservation_ExchangeRate')
+    ALTER TABLE dbo.Reservation ADD CONSTRAINT CK_Reservation_ExchangeRate CHECK (ExchangeRateSnapshot IS NULL OR ExchangeRateSnapshot > 0);
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Reservation_Settlement')
     ALTER TABLE dbo.Reservation ADD CONSTRAINT FK_Reservation_Settlement FOREIGN KEY (SettlementId)
         REFERENCES dbo.Settlement (SettlementId) ON DELETE NO ACTION;
