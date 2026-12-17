@@ -1,4 +1,4 @@
--- Verificar que existen las 28 tablas
+-- Verificar que existen las 31 tablas (28 originales + 3 del bloque 8)
 SELECT COUNT(*) AS TotalTablas
 FROM sys.tables
 WHERE schema_id = SCHEMA_ID('dbo')
@@ -10,9 +10,10 @@ WHERE schema_id = SCHEMA_ID('dbo')
     'Notification','NotificationTemplate','AuditLog','FileAttachment',
     'ReservationStatusHistory','PriceHistory',
     'CompanyStatus','BranchStatus','UserStatus','TourStatus',
-    'ScheduleStatus','ReservationStatus','AllianceStatus'
+    'ScheduleStatus','ReservationStatus','AllianceStatus',
+    'AllianceTourCommission','TourCancellationRule','Settlement'
   );
--- Debe retornar 28
+-- Debe retornar 31
 
 -- Verificar todas las FK
 SELECT

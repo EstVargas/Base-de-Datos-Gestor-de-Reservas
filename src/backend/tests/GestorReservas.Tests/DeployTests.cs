@@ -56,7 +56,8 @@ public sealed class DeployTests(DatabaseFixture fx)
         var reservant = Assert.Single(rows!, x => x.Month == month && x.CompanyId == fx.Data.CompanyB);
         Assert.True(oper.ConfirmedReservations >= 1 && oper.Participants >= 3);
         Assert.Equal("OPERATOR", oper.CompanyType);
-        Assert.Equal(oper.ConfirmedReservations, reservant.ConfirmedReservations);
+        // La operadora A también tiene reservas con otras reservantes (pruebas de liquidaciones), así que puede tener más.
+        Assert.True(reservant.ConfirmedReservations >= 1 && oper.ConfirmedReservations >= reservant.ConfirmedReservations);
 
         var adminB = await fx.ClientAsync("admin.b@test.local");
         Assert.Equal(HttpStatusCode.Forbidden, (await adminB.GetAsync("/api/billing")).StatusCode);
