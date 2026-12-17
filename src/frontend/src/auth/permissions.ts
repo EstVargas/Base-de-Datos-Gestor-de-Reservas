@@ -19,6 +19,7 @@ export const P = {
   tourDelete: 'tour.delete',
   tourPublish: 'tour.publish',
   tourArchive: 'tour.archive',
+  tourIncludes: 'tour.includes',
   scheduleView: 'schedule.view',
   scheduleCreate: 'schedule.create',
   scheduleUpdate: 'schedule.update',

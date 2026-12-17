@@ -19,6 +19,27 @@ public class Tour : SoftDeletableEntity
     public Company? OperatorCompany { get; set; }
     public TourStatus? TourStatus { get; set; }
     public ICollection<TourSchedule> Schedules { get; set; } = [];
+    public ICollection<TourInclusion> Inclusions { get; set; } = [];
+}
+
+/// <summary>Algo de la lista de una operadora que pueden incluir sus tours, por ejemplo "Guía" o "Binoculares" (bloque 10).</summary>
+public class InclusionItem : SoftDeletableEntity
+{
+    public Guid InclusionItemId { get; set; }
+    public Guid CompanyId { get; set; }
+    public string Name { get; set; } = "";
+}
+
+/// <summary>Lo que incluye un tour, de la lista de su operadora. Details es opcional, por ejemplo "8 unidades".</summary>
+public class TourInclusion : SoftDeletableEntity
+{
+    public Guid TourInclusionId { get; set; }
+    public Guid TourId { get; set; }
+    public Guid InclusionItemId { get; set; }
+    public string? Details { get; set; }
+
+    public Tour? Tour { get; set; }
+    public InclusionItem? InclusionItem { get; set; }
 }
 
 public class TourSchedule : SoftDeletableEntity

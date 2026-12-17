@@ -68,6 +68,8 @@ public static class Permissions
     public const string TourDelete = "tour.delete";
     public const string TourPublish = "tour.publish";
     public const string TourArchive = "tour.archive";
+    /// <summary>Manejar la lista de lo que incluyen los tours y marcar lo que incluye cada uno (bloque 10).</summary>
+    public const string TourIncludes = "tour.includes";
     public const string ScheduleView = "schedule.view";
     public const string ScheduleCreate = "schedule.create";
     public const string ScheduleUpdate = "schedule.update";

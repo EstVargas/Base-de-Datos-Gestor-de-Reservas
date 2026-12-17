@@ -22,7 +22,12 @@ export function useNavItems(): NavItem[] {
     { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) && (isSuperAdmin || user?.companyType === 'RESERVANT') },
     { to: '/reservations', label: t('nav.reservations'), show: can(P.reservationView) },
     // Gestión de tours: para quien crea o mantiene tours. Los agentes buscan tours desde Reservar.
-    { to: '/tours', label: t('nav.tours'), show: can(P.tourCreate) || can(P.tourUpdate) || can(P.scheduleCreate) || (isSuperAdmin && can(P.tourView)) },
+    // El administrador de una reservante también tiene estos permisos, pero solo las operadoras tienen tours.
+    {
+      to: '/tours',
+      label: t('nav.tours'),
+      show: isSuperAdmin ? can(P.tourView) : user?.companyType === 'OPERATOR' && (can(P.tourCreate) || can(P.tourUpdate) || can(P.scheduleCreate)),
+    },
     {
       to: isSuperAdmin || !user?.companyId ? '/companies' : `/companies/${user.companyId}`,
       label: isSuperAdmin ? t('nav.companies') : t('nav.myCompany'),

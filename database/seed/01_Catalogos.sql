@@ -186,6 +186,9 @@ IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = N'settings.notification
     INSERT INTO dbo.Permission (PermissionId, Code, Module, Action, Name, DisplayOrder, IsSystem, IsActive, CreatedBy) VALUES ('40000000-0000-0000-0000-000000000050', N'settings.notifications', N'settings', N'notifications', N'settings.notifications', 50, 1, 1, @System);
 IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = N'settings.integrations')
     INSERT INTO dbo.Permission (PermissionId, Code, Module, Action, Name, DisplayOrder, IsSystem, IsActive, CreatedBy) VALUES ('40000000-0000-0000-0000-000000000051', N'settings.integrations', N'settings', N'integrations', N'settings.integrations', 51, 1, 1, @System);
+-- Bloque 10 (2026-12-17): manejar lo que incluyen los tours (la lista de la empresa y lo que incluye cada tour).
+IF NOT EXISTS (SELECT 1 FROM dbo.Permission WHERE Code = N'tour.includes')
+    INSERT INTO dbo.Permission (PermissionId, Code, Module, Action, Name, DisplayOrder, IsSystem, IsActive, CreatedBy) VALUES ('40000000-0000-0000-0000-000000000052', N'tour.includes', N'tour', N'includes', N'tour.includes', 52, 1, 1, @System);
 
 -- RolePermission (spec 3.1 y 3.3). Super Admin recibe todos los permisos.
 -- Supuesto: donde la matriz 3.3 no lista un permiso, se deriva de las funciones del rol en 3.1.
@@ -196,6 +199,11 @@ SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r CROSS JOIN dbo.Permission p
 WHERE r.Code = N'SUPER_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)
 SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'company.view',N'company.update',N'user.view',N'user.create',N'user.update',N'user.disable',N'user.resetPassword',N'user.assignRole',N'role.view',N'permission.view',N'permission.assign',N'tour.view',N'schedule.view',N'reservation.view',N'reservation.create',N'reservation.update',N'reservation.cancel',N'participant.view',N'participant.create',N'participant.update',N'participant.delete',N'commission.view',N'report.dashboard',N'report.sales',N'report.reservations',N'report.commissions',N'report.export',N'audit.view',N'settings.notifications')
+WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
+-- Decisión 2026-12-17: el administrador de empresa crea, edita y elimina tours con sus horarios, y es el único que maneja
+-- lo que incluyen (tour.includes). La API solo lo permite si su empresa es una operadora.
+INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'tour.create',N'tour.update',N'tour.delete',N'tour.publish',N'tour.archive',N'tour.includes',N'schedule.create',N'schedule.update',N'schedule.delete',N'schedule.block',N'schedule.unblock')
 WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)
 SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'tour.view',N'tour.create',N'tour.update',N'tour.delete',N'tour.publish',N'tour.archive',N'schedule.view',N'schedule.create',N'schedule.update',N'schedule.delete',N'schedule.block',N'schedule.unblock',N'reservation.view',N'reservation.confirm',N'reservation.reject',N'reservation.complete',N'reservation.noshow',N'participant.view',N'report.dashboard')

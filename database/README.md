@@ -4,10 +4,10 @@ SQL Server (Express sirve para producción hasta 10 GB por base de datos).
 
 ## Orden de ejecución
 
-1. `schema/01_Estados.sql` a `schema/07_Historial.sql`, en orden, y luego los bloques aprobados después (`schema/09_PickUp.sql`).
+1. `schema/01_Estados.sql` a `schema/07_Historial.sql`, en orden, y luego los bloques aprobados después (`schema/09_PickUp.sql`, `schema/10_Incluye.sql`).
 2. `seed/01_Catalogos.sql`: estados, tipos de empresa, roles, permisos y la matriz rol-permiso.
 3. `seed/02_Plantillas.sql`: plantillas de correo para los avisos de reservas (español e inglés).
-4. `schema/99_Validacion.sql`: debe devolver 28 tablas.
+4. `schema/99_Validacion.sql`: debe devolver 30 tablas (las 28 originales más `InclusionItem` y `TourInclusion`).
 
 Los scripts de `seed/` se pueden ejecutar más de una vez: solo insertan lo que falta.
 
@@ -31,3 +31,14 @@ Ejecutar `schema/99_Validacion.sql`. Si devuelve 26, faltan `OperationCalendar` 
 En una base que ya existe: ejecutar `schema/09_PickUp.sql` y otra vez `seed/02_Plantillas.sql` (agrega el pick up a los correos de reserva nueva, modificada y confirmada).
 
 La dirección de empresas y sucursales ya existía en la base; ahora la aplicación la pide como obligatoria al crear o editar.
+
+## Bloque 10: lo que incluyen los tours (aprobado 2026-12-17)
+
+`schema/10_Incluye.sql` solo agrega tablas y se puede ejecutar más de una vez:
+
+- `InclusionItem`: la lista propia de cada operadora (por ejemplo Guía, Entradas, Binoculares). No hay lista fija ni sugerida.
+- `TourInclusion`: lo que incluye cada tour, de esa lista, con un detalle opcional ("8 unidades").
+
+Solo el administrador de la empresa maneja la lista y marca lo que incluye cada tour (permiso nuevo `tour.includes`). También puede crear, editar y eliminar tours y sus horarios. En una base que ya existe: ejecutar `schema/10_Incluye.sql` y otra vez `seed/01_Catalogos.sql`.
+
+Los scripts de `schema/` se ejecutan en orden de nombre (01 a 10), sin `99_Validacion.sql`.

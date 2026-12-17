@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, Card, DataTable, ErrorBanner, Loading, Modal, PageHeader, StatusChanger } from '../components/ui';
 import { BranchForm, CompanyForm } from '../components/forms/OrganizationForms';
+import { InclusionListEditor } from '../components/forms/Inclusions';
 
 export function CompanyDetailPage() {
   const { id = '' } = useParams();
@@ -176,6 +177,12 @@ export function CompanyDetailPage() {
           )}
         </Card>
       </div>
+
+      {c.type === 'OPERATOR' && can(P.tourView) ? (
+        <Card title={t('inclusion.listTitle')}>
+          <InclusionListEditor companyId={c.companyId} canEdit={can(P.tourIncludes)} />
+        </Card>
+      ) : null}
 
       <Modal title={t('company.edit')} open={editing} onClose={() => setEditing(false)}>
         <CompanyForm initial={c} onSubmit={(v) => update.mutateAsync(v)} onCancel={() => setEditing(false)} />

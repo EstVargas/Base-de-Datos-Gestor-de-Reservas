@@ -30,6 +30,23 @@ public static class TourEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.TourDelete);
 
+        // Bloque 10: la lista de lo que pueden incluir los tours de una operadora. Solo el administrador la cambia.
+        var items = app.MapGroup("/api").WithTags("Inclusions");
+        items.MapGet("/companies/{companyId:guid}/inclusions", (Guid companyId, InclusionService s, CancellationToken ct) =>
+            s.ListAsync(companyId, ct)).RequirePermission(Permissions.TourView);
+        items.MapPost("/companies/{companyId:guid}/inclusions", async (Guid companyId, InclusionItemRequest r, InclusionService s, CancellationToken ct) =>
+        {
+            var item = await s.CreateAsync(companyId, r, ct);
+            return Results.Created($"/api/inclusions/{item.InclusionItemId}", item);
+        }).RequirePermission(Permissions.TourIncludes);
+        items.MapPut("/inclusions/{id:guid}", (Guid id, InclusionItemRequest r, InclusionService s, CancellationToken ct) =>
+            s.RenameAsync(id, r, ct)).RequirePermission(Permissions.TourIncludes);
+        items.MapDelete("/inclusions/{id:guid}", async (Guid id, InclusionService s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.TourIncludes);
+
         tours.MapGet("/{id:guid}/availability", (Guid id, DateOnly from, DateOnly to, TourService s, CancellationToken ct) =>
             s.AvailabilityAsync(id, from, to, ct)).RequirePermission(Permissions.TourView).WithTags("Availability");
 

@@ -16,6 +16,7 @@ import { applyServerErrors } from '../lib/forms';
 import { today, useFormat } from '../lib/format';
 import { currency } from '../lib/validation';
 import { TourForm, formatDuration } from './ToursPage';
+import { TourInclusionList } from '../components/forms/Inclusions';
 
 export function TourDetailPage() {
   const { id = '' } = useParams();
@@ -109,6 +110,10 @@ export function TourDetailPage() {
             <dd className="pre">{x.restrictions || '—'}</dd>
             <dt>{t('tour.recommendations')}</dt>
             <dd className="pre">{x.recommendations || '—'}</dd>
+            <dt>{t('inclusion.title')}</dt>
+            <dd>
+              <TourInclusionList inclusions={x.inclusions} />
+            </dd>
             <dt>{t('pickup.title')}</dt>
             <dd>{x.offersPickup ? t('tour.pickupYes') : t('tour.pickupNo')}</dd>
             <dt>{t('tour.meetingPoint')}</dt>
