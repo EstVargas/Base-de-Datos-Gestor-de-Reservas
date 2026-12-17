@@ -24,6 +24,8 @@ public interface IAppDbContext
     DbSet<UserPermission> UserPermissions { get; }
     DbSet<Tour> Tours { get; }
     DbSet<TourSchedule> TourSchedules { get; }
+    DbSet<InclusionItem> InclusionItems { get; }
+    DbSet<TourInclusion> TourInclusions { get; }
     DbSet<OperationCalendar> OperationCalendars { get; }
     DbSet<OperationCalendarException> OperationCalendarExceptions { get; }
     DbSet<Reservation> Reservations { get; }

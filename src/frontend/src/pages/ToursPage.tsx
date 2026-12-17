@@ -7,7 +7,8 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { api } from '../api/client';
-import type { CompanyOption, Paged, Tour, TourInput, TourSummary } from '../api/types';
+import type { CompanyOption, Paged, Tour, TourInclusionInput, TourInput, TourSummary } from '../api/types';
+import { TourInclusionList, TourInclusionsPicker } from '../components/forms/Inclusions';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, Pager, StatusBadge } from '../components/ui';
@@ -109,8 +110,13 @@ export function ToursPage() {
 
 export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSaved: (t: Tour) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const { isSuperAdmin } = useAuth();
+  const { isSuperAdmin, can, user } = useAuth();
   const [error, setError] = useState<unknown>(null);
+  // Solo el administrador marca lo que incluye el tour (permiso tour.includes).
+  const canIncludes = can(P.tourIncludes);
+  const [inclusions, setInclusions] = useState<TourInclusionInput[]>(
+    (initial?.inclusions ?? []).map((i) => ({ inclusionItemId: i.inclusionItemId, details: i.details })),
+  );
   const operators = useQuery({
     queryKey: ['directory', 'OPERATOR'],
     queryFn: () => api.get<CompanyOption[]>('/api/companies/directory', { type: 'OPERATOR' }),
@@ -128,7 +134,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
   });
   type In = z.input<typeof schema>;
   type Out = z.output<typeof schema>;
-  const { register, handleSubmit, formState, setError: setFieldError } = useForm<In, unknown, Out>({
+  const { register, handleSubmit, formState, setError: setFieldError, watch } = useForm<In, unknown, Out>({
     resolver: zodResolver(schema),
     defaultValues: {
       operatorCompanyId: initial?.operatorCompanyId ?? '',
@@ -153,6 +159,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
       restrictions: v.restrictions || null,
       recommendations: v.recommendations || null,
       offersPickup: v.offersPickup,
+      ...(canIncludes ? { inclusions } : {}),
     };
     try {
       onSaved(initial ? await api.put<Tour>(`/api/tours/${initial.tourId}`, body) : await api.post<Tour>('/api/tours', body));
@@ -201,6 +208,21 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
             <span>{t('tour.offersPickup')}</span>
           </label>
           <span className="field-hint">{t('tour.offersPickupHint')}</span>
+        </div>
+        <div className="field field-wide">
+          <span className="field-label">{t('inclusion.title')}</span>
+          {canIncludes ? (
+            <TourInclusionsPicker
+              companyId={initial?.operatorCompanyId ?? (isSuperAdmin ? watch('operatorCompanyId') : user?.companyId)}
+              value={inclusions}
+              onChange={setInclusions}
+            />
+          ) : (
+            <>
+              <TourInclusionList inclusions={initial?.inclusions ?? []} />
+              <span className="field-hint">{t('inclusion.adminOnly')}</span>
+            </>
+          )}
         </div>
       </div>
       <div className="form-actions">

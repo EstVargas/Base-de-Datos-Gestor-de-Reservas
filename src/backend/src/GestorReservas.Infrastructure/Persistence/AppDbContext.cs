@@ -41,6 +41,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
     public DbSet<UserPermission> UserPermissions => Set<UserPermission>();
     public DbSet<Tour> Tours => Set<Tour>();
     public DbSet<TourSchedule> TourSchedules => Set<TourSchedule>();
+    public DbSet<InclusionItem> InclusionItems => Set<InclusionItem>();
+    public DbSet<TourInclusion> TourInclusions => Set<TourInclusion>();
     public DbSet<OperationCalendar> OperationCalendars => Set<OperationCalendar>();
     public DbSet<OperationCalendarException> OperationCalendarExceptions => Set<OperationCalendarException>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
@@ -166,11 +168,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.OperatorCompany).WithMany().HasForeignKey(x => x.OperatorCompanyId);
             e.HasOne(x => x.TourStatus).WithMany().HasForeignKey(x => x.TourStatusId);
             e.HasMany(x => x.Schedules).WithOne(x => x.Tour).HasForeignKey(x => x.TourId);
+            e.HasMany(x => x.Inclusions).WithOne(x => x.Tour).HasForeignKey(x => x.TourId);
             e.HasMany(x => x.CancellationRules).WithOne(x => x.Tour).HasForeignKey(x => x.TourId);
             e.Property(x => x.NoShowPenaltyPercent).HasPrecision(5, 2);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.OperatorCompanyId == TenantId
                 || Alliances.Any(a => a.OperatorCompanyId == x.OperatorCompanyId && a.ReservantCompanyId == TenantId));
+        });
+        // La lista de una operadora la ven ella y sus reservantes aliadas (para mostrar lo que incluye un tour).
+        b.Entity<InclusionItem>(e =>
+        {
+            e.ToTable("InclusionItem");
+            e.HasKey(x => x.InclusionItemId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
+                || Alliances.Any(a => a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId));
+        });
+        b.Entity<TourInclusion>(e =>
+        {
+            e.ToTable("TourInclusion");
+            e.HasKey(x => x.TourInclusionId);
+            e.HasOne(x => x.InclusionItem).WithMany().HasForeignKey(x => x.InclusionItemId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Tours.Any(t => t.TourId == x.TourId));
         });
         b.Entity<TourCancellationRule>(e =>
         {

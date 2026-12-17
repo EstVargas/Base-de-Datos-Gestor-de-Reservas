@@ -66,7 +66,7 @@ public sealed class ApiTests(DatabaseFixture fx)
     {
         var (client, auth) = await LoginAsync(DatabaseFixture.SuperAdminEmail);
         Assert.Equal("SUPER_ADMIN", auth.User.Role);
-        Assert.Equal(51, auth.User.Permissions.Count);
+        Assert.Equal(52, auth.User.Permissions.Count);
 
         var companies = await client.GetFromJsonAsync<PagedResult<CompanyDto>>("/api/companies?pageSize=200");
         Assert.Contains(companies!.Items, c => c.CompanyId == fx.Data.CompanyA);
@@ -221,8 +221,8 @@ public sealed class ApiTests(DatabaseFixture fx)
     {
         var (client, _) = await LoginAsync(DatabaseFixture.SuperAdminEmail);
         var catalogs = await client.GetFromJsonAsync<CatalogsDto>("/api/catalogs");
-        Assert.Equal(51, catalogs!.Permissions.Count);
-        Assert.Equal(51, catalogs.Roles.Single(r => r.Code == "SUPER_ADMIN").Permissions.Count);
+        Assert.Equal(52, catalogs!.Permissions.Count);
+        Assert.Equal(52, catalogs.Roles.Single(r => r.Code == "SUPER_ADMIN").Permissions.Count);
         Assert.Contains("reservation.create", catalogs.Roles.Single(r => r.Code == "RESERVANT_AGENT").Permissions);
     }
 

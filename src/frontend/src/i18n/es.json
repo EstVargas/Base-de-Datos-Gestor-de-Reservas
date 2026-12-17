@@ -558,5 +558,26 @@
     "timeBefore": "Antes de la salida del tour ({{start}}).",
     "changeTime": "Cambiar hora de pick up",
     "confirmText": "Indique a qué hora pasan a recoger al cliente en {{place}}. El tour sale a las {{start}}."
+  },
+  "inclusion": {
+    "title": "Incluye",
+    "listTitle": "Lo que incluyen los tours",
+    "help": "Su propia lista. Al crear o editar un tour, el administrador marca lo que incluye. Quitar algo de la lista lo quita de los tours que lo tenían.",
+    "empty": "La lista está vacía. Agregue lo que suelen incluir sus tours, como Guía, Entradas o Transporte.",
+    "emptyForTour": "Su lista está vacía. Escriba abajo lo que incluye este tour para agregarlo.",
+    "new": "Nuevo elemento",
+    "newPlaceholder": "Ej.: Binoculares",
+    "add": "Agregar",
+    "rename": "Renombrar",
+    "toursUsing_one": "· en {{count}} tour",
+    "toursUsing_other": "· en {{count}} tours",
+    "confirmDelete": "¿Quitar «{{name}}» de la lista?",
+    "confirmDeleteUsed_one": "«{{name}}» está en {{count}} tour. ¿Quitarlo de la lista y del tour?",
+    "confirmDeleteUsed_other": "«{{name}}» está en {{count}} tours. ¿Quitarlo de la lista y de esos tours?",
+    "detailsFor": "Detalle de {{name}}",
+    "detailsPlaceholder": "Detalle opcional, ej.: 8 unidades",
+    "none": "Nada indicado",
+    "adminOnly": "Solo el administrador de la empresa cambia lo que incluye.",
+    "pickOperatorFirst": "Elija primero la operadora."
   }
 }

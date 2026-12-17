@@ -17,7 +17,9 @@ done
 
 "${SQLCMD[@]}" -Q "IF DB_ID(N'$DB') IS NULL CREATE DATABASE [$DB];"
 
-for f in /database/schema/0*.sql /database/seed/*.sql; do
+# Todos los scripts de schema en orden (01 a 10...), menos 99_Validacion, y luego los de seed.
+for f in /database/schema/[0-9]*.sql /database/seed/*.sql; do
+  [ "$(basename "$f")" = "99_Validacion.sql" ] && continue
   echo "Aplicando $(basename "$(dirname "$f")")/$(basename "$f")"
   "${SQLCMD[@]}" -d "$DB" -i "$f" >/dev/null
 done

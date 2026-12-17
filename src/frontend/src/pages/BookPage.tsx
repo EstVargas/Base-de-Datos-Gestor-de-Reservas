@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import type { Availability, BookingTerms, Branch, CancellationPolicy, Paged, Participant, PaymentMode, PickupInput, Reservation, Tour, TourSummary } from '../api/types';
 import { PickupFields } from '../components/forms/PickupFields';
+import { TourInclusionList } from '../components/forms/Inclusions';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader } from '../components/ui';
 import { ParticipantsForm } from '../components/forms/ParticipantsForm';
@@ -276,6 +277,11 @@ export function BookTourPage() {
           </Link>
         }
       />
+      {x.inclusions.length > 0 ? (
+        <div className="tour-includes">
+          <strong>{t('inclusion.title')}:</strong> <TourInclusionList inclusions={x.inclusions} />
+        </div>
+      ) : null}
       {x.description || x.restrictions || x.recommendations ? (
         <details className="tour-info">
           <summary>{t('booking.tourInfo')}</summary>

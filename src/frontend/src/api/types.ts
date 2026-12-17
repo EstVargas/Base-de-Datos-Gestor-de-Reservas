@@ -212,6 +212,7 @@ export interface Tour extends TourSummary {
   /** Al reservar se pide dónde recoger al cliente. */
   offersPickup: boolean;
   operatorAddress: string | null;
+  inclusions: TourInclusion[];
   cancellationPolicy: CancellationPolicy;
 }
 
@@ -226,6 +227,25 @@ export interface CancellationPolicy {
   rules: CancellationRule[];
 }
 
+/** Algo de la lista de una operadora que pueden incluir sus tours. */
+export interface InclusionItem {
+  inclusionItemId: string;
+  companyId: string;
+  name: string;
+  toursUsing: number;
+}
+
+export interface TourInclusion {
+  inclusionItemId: string;
+  name: string;
+  details: string | null;
+}
+
+export interface TourInclusionInput {
+  inclusionItemId: string;
+  details: string | null;
+}
+
 export interface TourInput {
   operatorCompanyId: string | null;
   code: string;
@@ -235,6 +255,8 @@ export interface TourInput {
   restrictions: string | null;
   recommendations: string | null;
   offersPickup: boolean;
+  /** Solo lo manda el administrador (permiso tour.includes). Sin enviarlo, no cambia. */
+  inclusions?: TourInclusionInput[];
 }
 
 export interface CalendarException {

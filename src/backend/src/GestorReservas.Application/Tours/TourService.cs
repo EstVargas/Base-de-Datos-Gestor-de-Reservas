@@ -43,6 +43,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Include(t => t.OperatorCompany).Include(t => t.TourStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.ScheduleStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.OperationCalendar)
+            .Include(t => t.Inclusions).ThenInclude(i => i.InclusionItem)
             .Include(t => t.CancellationRules)
             .FirstOrDefaultAsync(t => t.TourId == id, ct) ?? throw new NotFoundException("Tour");
 
@@ -56,7 +57,11 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Select(ToDto).ToList();
         return new TourDto(tour.TourId, tour.OperatorCompanyId, tour.OperatorCompany!.CommercialName, tour.OperatorCompany.TimeZoneId,
             tour.Code, tour.Name, tour.Description, tour.DurationMinutes, tour.Restrictions, tour.Recommendations,
-            tour.TourStatus!.Code, schedules, tour.OffersPickup, tour.OperatorCompany.Address, PolicyOf(tour));
+            tour.TourStatus!.Code, schedules, tour.OffersPickup, tour.OperatorCompany.Address,
+            tour.Inclusions.Where(i => i.InclusionItem is not null).OrderBy(i => i.InclusionItem!.Name)
+                .Select(i => new TourInclusionDto(i.InclusionItemId, i.InclusionItem!.Name, i.Details)).ToList(),
+
+            PolicyOf(tour));
     }
 
     public static CancellationPolicyDto PolicyOf(Tour tour) => new(tour.NoShowPenaltyPercent,
@@ -119,6 +124,8 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             TourStatusId = await catalogs.IdAsync<TourStatus>(Codes.Status.Inactive, ct),
         };
         Apply(tour, r);
+        if (r.Inclusions is not null)
+            await ApplyInclusionsAsync(tour, r.Inclusions, ct);
         db.Tours.Add(tour);
         await db.SaveChangesAsync(ct);
         return await GetAsync(tour.TourId, ct);
@@ -130,6 +137,11 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         var tour = await LoadOwnTourAsync(id, ct);
         await EnsureUniqueCodeAsync(tour.OperatorCompanyId, r.Code.Trim(), id, ct);
         Apply(tour, r);
+        if (r.Inclusions is not null)
+        {
+            await db.TourInclusions.Where(i => i.TourId == id).LoadAsync(ct);
+            await ApplyInclusionsAsync(tour, r.Inclusions, ct);
+        }
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
@@ -392,6 +404,37 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         t.Restrictions = r.Restrictions?.Trim();
         t.Recommendations = r.Recommendations?.Trim();
         if (r.OffersPickup is { } pickup) t.OffersPickup = pickup;
+    }
+
+    /// <summary>
+    /// Bloque 10: deja el tour con exactamente estas inclusiones, de la lista de su operadora. Solo el administrador
+    /// (tour.includes). Actualiza las que siguen, quita las que ya no están y agrega las nuevas.
+    /// </summary>
+    private async Task ApplyInclusionsAsync(Tour tour, IReadOnlyList<TourInclusionRequest> requested, CancellationToken ct)
+    {
+        user.Require(Permissions.TourIncludes);
+        var ids = requested.Select(i => i.InclusionItemId).ToList();
+        var ownItems = await db.InclusionItems.Where(i => i.CompanyId == tour.OperatorCompanyId && ids.Contains(i.InclusionItemId))
+            .Select(i => i.InclusionItemId).ToListAsync(ct);
+        new Validator()
+            .Check(ids.Distinct().Count() == ids.Count, "inclusions", "Each item can be listed only once.")
+            .Check(ownItems.Count == ids.Distinct().Count(), "inclusions", "Use items from this company's list.")
+            .Check(requested.All(i => i.Details is null || i.Details.Trim().Length <= 200), "inclusions", "Details: at most 200 characters.")
+            .ThrowIfInvalid();
+
+        var wanted = requested.ToDictionary(i => i.InclusionItemId, i => string.IsNullOrWhiteSpace(i.Details) ? null : i.Details.Trim());
+        foreach (var existing in tour.Inclusions.ToList())
+        {
+            if (wanted.Remove(existing.InclusionItemId, out var details))
+                existing.Details = details;
+            else
+            {
+                tour.Inclusions.Remove(existing);
+                db.TourInclusions.Remove(existing);
+            }
+        }
+        foreach (var (itemId, details) in wanted)
+            tour.Inclusions.Add(new TourInclusion { TourInclusionId = Guid.CreateVersion7(), TourId = tour.TourId, InclusionItemId = itemId, Details = details });
     }
 
     private static void ApplyDays(OperationCalendar c, ScheduleDays d)

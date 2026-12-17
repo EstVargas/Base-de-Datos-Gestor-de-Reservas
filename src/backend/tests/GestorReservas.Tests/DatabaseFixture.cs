@@ -53,7 +53,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         ConnectionString = builder.ConnectionString;
 
         var root = RepoRoot();
-        var scripts = Directory.GetFiles(Path.Combine(root, "database", "schema"), "0*.sql").Order()
+        var scripts = Directory.GetFiles(Path.Combine(root, "database", "schema"), "*.sql")
+                .Where(f => !Path.GetFileName(f).StartsWith("99", StringComparison.Ordinal)).Order(StringComparer.Ordinal)
             .Concat(Directory.GetFiles(Path.Combine(root, "database", "seed"), "*.sql").Order());
         await using (var conn = new SqlConnection(ConnectionString))
         {

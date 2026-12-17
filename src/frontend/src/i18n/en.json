@@ -558,5 +558,26 @@
     "timeBefore": "Before the tour leaves ({{start}}).",
     "changeTime": "Change pick-up time",
     "confirmText": "Set the time you'll pick up the customer at {{place}}. The tour leaves at {{start}}."
+  },
+  "inclusion": {
+    "title": "Includes",
+    "listTitle": "What tours include",
+    "help": "Your own list. When creating or editing a tour, the admin ticks what it includes. Removing an item also removes it from the tours that had it.",
+    "empty": "The list is empty. Add what your tours usually include, like Guide, Entrance fees or Transport.",
+    "emptyForTour": "Your list is empty. Type below what this tour includes to add it.",
+    "new": "New item",
+    "newPlaceholder": "E.g. Binoculars",
+    "add": "Add",
+    "rename": "Rename",
+    "toursUsing_one": "· in {{count}} tour",
+    "toursUsing_other": "· in {{count}} tours",
+    "confirmDelete": "Remove “{{name}}” from the list?",
+    "confirmDeleteUsed_one": "“{{name}}” is in {{count}} tour. Remove it from the list and the tour?",
+    "confirmDeleteUsed_other": "“{{name}}” is in {{count}} tours. Remove it from the list and those tours?",
+    "detailsFor": "{{name}} details",
+    "detailsPlaceholder": "Optional details, e.g. 8 units",
+    "none": "Nothing listed",
+    "adminOnly": "Only the company admin changes what's included.",
+    "pickOperatorFirst": "Pick the operator first."
   }
 }
