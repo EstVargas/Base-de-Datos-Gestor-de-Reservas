@@ -44,7 +44,7 @@ public sealed class PickupTests(DatabaseFixture fx) : IAsyncLifetime
 
     private async Task<HttpResponseMessage> BookAsync(Guid scheduleId, PickupRequest? pickup) =>
         await (await fx.ClientAsync("agent.b@test.local")).PostAsJsonAsync("/api/reservations",
-            new CreateReservationRequest(scheduleId, InTwoWeeks, null, People(2), pickup));
+            new CreateReservationRequest(scheduleId, InTwoWeeks, null, People(2), Pickup: pickup));
 
     private async Task<ReservationDto> BookOkAsync(Guid scheduleId, PickupRequest? pickup)
     {
@@ -151,7 +151,7 @@ public sealed class PickupTests(DatabaseFixture fx) : IAsyncLifetime
 
         // Otro lugar: vuelve a Solicitada y la hora se borra para confirmarla otra vez.
         var moved = await PutAsync<ReservationDto>(agent, $"/api/reservations/{r.ReservationId}",
-            new UpdateReservationRequest(s.TourScheduleId, InTwoWeeks, People(2), new PickupRequest("BRANCH", null, null)));
+            new UpdateReservationRequest(s.TourScheduleId, InTwoWeeks, People(2), Pickup: new PickupRequest("BRANCH", null, null)));
         Assert.Equal("REQUESTED", moved.Status);
         Assert.Equal("Hotel B1, Tamarindo", moved.Pickup.Address);
         Assert.Null(moved.Pickup.Time);

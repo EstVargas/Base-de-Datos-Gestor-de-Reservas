@@ -34,6 +34,8 @@ export const P = {
   reservationReject: 'reservation.reject',
   reservationComplete: 'reservation.complete',
   reservationNoshow: 'reservation.noshow',
+  commissionUpdate: 'commission.update',
+  reportCommissions: 'report.commissions',
   auditView: 'audit.view',
   reportSales: 'report.sales',
 } as const;

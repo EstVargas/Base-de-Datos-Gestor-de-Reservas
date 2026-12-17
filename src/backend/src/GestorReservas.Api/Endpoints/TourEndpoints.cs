@@ -21,6 +21,8 @@ public static class TourEndpoints
         }).RequirePermission(Permissions.TourCreate);
         tours.MapPut("/{id:guid}", (Guid id, TourRequest r, TourService s, CancellationToken ct) =>
             s.UpdateAsync(id, r, ct)).RequirePermission(Permissions.TourUpdate);
+        tours.MapPut("/{id:guid}/cancellation-policy", (Guid id, CancellationPolicyDto r, TourService s, CancellationToken ct) =>
+            s.SetCancellationPolicyAsync(id, r, ct)).RequirePermission(Permissions.TourUpdate);
         // El permiso exacto depende del estado pedido: lo revisa el servicio.
         tours.MapPost("/{id:guid}/status", (Guid id, StatusRequest r, TourService s, CancellationToken ct) =>
             s.SetStatusAsync(id, r, ct)).RequireAuthorization();

@@ -15,12 +15,27 @@ public class Tour : SoftDeletableEntity
     public string? Recommendations { get; set; }
     /// <summary>Bloque 9: el tour incluye pick up; al reservar se elige dónde recoger al cliente.</summary>
     public bool OffersPickup { get; set; }
+    /// <summary>Porcentaje del total que se cobra si el cliente no se presenta.</summary>
+    public decimal NoShowPenaltyPercent { get; set; } = 100;
 
     public Company? OperatorCompany { get; set; }
     public TourStatus? TourStatus { get; set; }
     public ICollection<TourSchedule> Schedules { get; set; } = [];
     public ICollection<TourInclusion> Inclusions { get; set; } = [];
+    public ICollection<TourCancellationRule> CancellationRules { get; set; } = [];
 }
+
+/// <summary>Una regla de la política de cancelación: cancelar con MinHoursBefore horas o más cobra PenaltyPercent.</summary>
+public class TourCancellationRule : SoftDeletableEntity
+{
+    public Guid TourCancellationRuleId { get; set; }
+    public Guid TourId { get; set; }
+    public int MinHoursBefore { get; set; }
+    public decimal PenaltyPercent { get; set; }
+
+    public Tour? Tour { get; set; }
+}
+
 
 /// <summary>Algo de la lista de una operadora que pueden incluir sus tours, por ejemplo "Guía" o "Binoculares" (bloque 10).</summary>
 public class InclusionItem : SoftDeletableEntity
@@ -112,8 +127,25 @@ public class Reservation : SoftDeletableEntity
     public string? PickupNotes { get; set; }
     /// <summary>Hora local del pick up, la pone la operadora al confirmar.</summary>
     public TimeOnly? PickupTime { get; set; }
+    /// <summary>FULL_AT_TOUR, COMMISSION_PREPAID o CREDIT (ver PaymentRules).</summary>
+    public string PaymentMode { get; set; } = "FULL_AT_TOUR";
+    /// <summary>Política de cancelación del tour copiada al reservar (JSON, ver CancellationPolicy).</summary>
+    public string? CancellationPolicySnapshot { get; set; }
+    /// <summary>Porcentaje cobrado al cancelar o no presentarse.</summary>
+    public decimal? PenaltyPercent { get; set; }
+    /// <summary>Lo que el cliente paga al final: el total si se completó, el cargo si canceló o no llegó. Null mientras no termina.</summary>
+    public decimal? ChargedAmount { get; set; }
+    public string? ChargeAdjustmentReason { get; set; }
+    /// <summary>Comisión final fijada por un administrador. Null = proporcional a lo cobrado.</summary>
+    public decimal? CommissionOverride { get; set; }
+    /// <summary>Moneda en que se liquida (la de la alianza al reservar). Null en reservas anteriores = CurrencyCode.</summary>
+    public string? SettlementCurrencyCode { get; set; }
+    /// <summary>Unidades de SettlementCurrencyCode por 1 unidad de CurrencyCode, copiado al reservar.</summary>
+    public decimal? ExchangeRateSnapshot { get; set; }
+    public Guid? SettlementId { get; set; }
 
     public Alliance? Alliance { get; set; }
+    public Settlement? Settlement { get; set; }
     public Branch? Branch { get; set; }
     public TourSchedule? TourSchedule { get; set; }
     public ReservationStatus? ReservationStatus { get; set; }
