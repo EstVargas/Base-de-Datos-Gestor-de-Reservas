@@ -1168,3 +1168,8 @@ fieldset {
     grid-template-columns: 1fr;
   }
 }
+.feature-custom-details {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

@@ -26,7 +26,7 @@ Ejecutar `schema/99_Validacion.sql`. Si devuelve 26, faltan `OperationCalendar` 
 `schema/09_PickUp_y_Caracteristicas.sql` solo agrega, se puede ejecutar más de una vez y no cambia datos existentes:
 
 - `Reservation`: `PickupType` (`BRANCH` donde siempre, `CUSTOM` otro lugar, `OWN_WAY` llega por su cuenta), `PickupAddress` (copia de la dirección al reservar), `PickupNotes` y `PickupTime` (la pone la operadora al confirmar). Las reservas anteriores quedan con `NULL`.
-- Tabla nueva `TourFeature`: lo que incluye cada tour (`PICKUP`, `TRANSPORT`, `FOOD`, `DRINKS`, `EQUIPMENT`, `GUIDE`, `ENTRANCE_FEES`, `INSURANCE`, `PHOTOS`) con un detalle opcional. `PICKUP` es lo que activa el pick up al reservar.
+- Tabla nueva `TourFeature`: lo que incluye cada tour (`PICKUP`, `TRANSPORT`, `FOOD`, `DRINKS`, `EQUIPMENT`, `GUIDE`, `ENTRANCE_FEES`, `INSURANCE`, `PHOTOS`) con un detalle opcional, y las características propias de la operadora (`CUSTOM`, con su nombre en `Name`; puede haber varias). `PICKUP` es lo que activa el pick up al reservar.
 
 En una base que ya existe: ejecutar `schema/09_PickUp_y_Caracteristicas.sql` y otra vez `seed/02_Plantillas.sql` (agrega el pick up a los correos de reserva nueva, modificada y confirmada).
 

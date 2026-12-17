@@ -180,8 +180,10 @@ export interface TourSummary {
 export const TOUR_FEATURES = ['PICKUP', 'TRANSPORT', 'FOOD', 'DRINKS', 'EQUIPMENT', 'GUIDE', 'ENTRANCE_FEES', 'INSURANCE', 'PHOTOS'] as const;
 export type TourFeatureCode = (typeof TOUR_FEATURES)[number];
 
+/** CUSTOM es una característica propia de la operadora; su nombre va en name. */
 export interface TourFeature {
-  code: TourFeatureCode;
+  code: TourFeatureCode | 'CUSTOM';
+  name: string | null;
   details: string | null;
 }
 

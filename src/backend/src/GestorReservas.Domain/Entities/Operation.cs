@@ -26,6 +26,8 @@ public class TourFeature : SoftDeletableEntity
     public Guid TourFeatureId { get; set; }
     public Guid TourId { get; set; }
     public string Code { get; set; } = "";
+    /// <summary>Solo en características propias (Code = CUSTOM), por ejemplo "Kayak".</summary>
+    public string? Name { get; set; }
     public string? Details { get; set; }
 
     public Tour? Tour { get; set; }

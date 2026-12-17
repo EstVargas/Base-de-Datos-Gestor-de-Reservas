@@ -429,7 +429,12 @@
       "ENTRANCE_FEES": "Ej.: entrada al parque nacional",
       "INSURANCE": "Ej.: póliza de accidentes",
       "PHOTOS": "Ej.: fotos digitales del tour"
-    }
+    },
+    "custom": "Características propias",
+    "customName": "Nombre",
+    "customNamePlaceholder": "Ej.: Kayak",
+    "customDetailsPlaceholder": "Detalle opcional",
+    "addCustom": "Agregar característica propia"
   },
   "pickup": {
     "title": "Pick up",

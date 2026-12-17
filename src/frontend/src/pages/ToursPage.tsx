@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { api } from '../api/client';
 import type { CompanyOption, Paged, Tour, TourFeature, TourInput, TourSummary } from '../api/types';
-import { TourFeaturesEditor } from '../components/forms/TourFeatures';
+import { TourFeaturesEditor, cleanFeatures } from '../components/forms/TourFeatures';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, Pager, StatusBadge } from '../components/ui';
@@ -152,7 +152,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
       durationMinutes: v.durationMinutes,
       restrictions: v.restrictions || null,
       recommendations: v.recommendations || null,
-      features,
+      features: cleanFeatures(features),
     };
     try {
       onSaved(initial ? await api.put<Tour>(`/api/tours/${initial.tourId}`, body) : await api.post<Tour>('/api/tours', body));

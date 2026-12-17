@@ -5,10 +5,13 @@ public sealed record TourRequest(
     Guid? OperatorCompanyId, string Code, string Name, string? Description, int DurationMinutes,
     string? Restrictions, string? Recommendations, IReadOnlyList<TourFeatureRequest>? Features = null);
 
-/// <summary>Code de Codes.TourFeature (PICKUP, TRANSPORT, FOOD...). Details es opcional, por ejemplo "Almuerzo típico".</summary>
-public sealed record TourFeatureRequest(string Code, string? Details);
+/// <summary>
+/// Code de Codes.TourFeature (PICKUP, TRANSPORT, FOOD...) o CUSTOM para una propia, con su Name (por ejemplo "Kayak").
+/// Details es opcional, por ejemplo "Almuerzo típico".
+/// </summary>
+public sealed record TourFeatureRequest(string Code, string? Details, string? Name = null);
 
-public sealed record TourFeatureDto(string Code, string? Details);
+public sealed record TourFeatureDto(string Code, string? Name, string? Details);
 
 public sealed record ScheduleDays(bool Monday, bool Tuesday, bool Wednesday, bool Thursday, bool Friday, bool Saturday, bool Sunday)
 {

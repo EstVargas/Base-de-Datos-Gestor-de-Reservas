@@ -93,6 +93,20 @@ public sealed class PickupTests(DatabaseFixture fx) : IAsyncLifetime
         updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features = null, Name = "Otro nombre" });
         Assert.Equal(["PICKUP"], updated.Features.Select(f => f.Code));
 
+        // Características propias: varias, con nombre, y se pueden renombrar en mayúsculas sin duplicarse.
+        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features =
+            [new TourFeatureRequest("PICKUP", null), new TourFeatureRequest("CUSTOM", "2 horas", "Kayak"), new TourFeatureRequest("custom", null, "Snorkel")] });
+        Assert.Equal(["PICKUP", "CUSTOM", "CUSTOM"], updated.Features.Select(f => f.Code));
+        Assert.Equal(["Kayak", "Snorkel"], updated.Features.Where(f => f.Code == "CUSTOM").Select(f => f.Name));
+        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features =
+            [new TourFeatureRequest("CUSTOM", "3 horas", "KAYAK")] });
+        Assert.Equal("KAYAK", Assert.Single(updated.Features).Name);
+        Assert.Equal("3 horas", updated.Features[0].Details);
+        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with { Features = [new TourFeatureRequest("CUSTOM", null, " ")] }),
+            HttpStatusCode.BadRequest, "validation");
+        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with
+            { Features = [new TourFeatureRequest("CUSTOM", null, "Kayak"), new TourFeatureRequest("CUSTOM", null, "kayak")] }), HttpStatusCode.BadRequest, "validation");
+
         await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with { Features = [new TourFeatureRequest("SPA", null)] }),
             HttpStatusCode.BadRequest, "validation");
         await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with

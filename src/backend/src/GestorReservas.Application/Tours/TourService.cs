@@ -59,10 +59,20 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             tour.TourStatus!.Code, schedules, Features(tour), OffersPickup(tour), tour.OperatorCompany.Address);
     }
 
-    /// <summary>Las características en el orden de Codes.TourFeature.All.</summary>
+    /// <summary>Las de la lista en el orden de Codes.TourFeature.All, y al final las propias en orden alfabético.</summary>
     private static List<TourFeatureDto> Features(Tour tour) => tour.Features
-        .OrderBy(f => Array.IndexOf(Codes.TourFeature.All, f.Code))
-        .Select(f => new TourFeatureDto(f.Code, f.Details)).ToList();
+        .OrderBy(f => f.Code == Codes.TourFeature.Custom ? int.MaxValue : Array.IndexOf(Codes.TourFeature.All, f.Code))
+        .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+        .Select(f => new TourFeatureDto(f.Code, f.Name, f.Details)).ToList();
+
+    public const int MaxCustomFeatures = 20;
+
+    /// <summary>Clave para comparar: el código, o CUSTOM más el nombre para las propias.</summary>
+    private static string FeatureKey(string? code, string? name)
+    {
+        var c = code?.Trim().ToUpperInvariant() ?? "";
+        return c == Codes.TourFeature.Custom ? c + ":" + (name?.Trim().ToUpperInvariant() ?? "") : c;
+    }
 
     public static bool OffersPickup(Tour tour) => tour.Features.Any(f => f.Code == Codes.TourFeature.Pickup);
 
@@ -371,19 +381,31 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
     /// </summary>
     private void ApplyFeatures(Tour tour, IReadOnlyList<TourFeatureRequest> requested)
     {
-        var wanted = requested.ToDictionary(f => f.Code.Trim().ToUpperInvariant(), f => string.IsNullOrWhiteSpace(f.Details) ? null : f.Details.Trim());
+        var wanted = requested.ToDictionary(f => FeatureKey(f.Code, f.Name), f => f);
         foreach (var existing in tour.Features.Where(f => f.DeletedAt is null).ToList())
         {
-            if (wanted.Remove(existing.Code, out var details))
-                existing.Details = details;
+            if (wanted.Remove(FeatureKey(existing.Code, existing.Name), out var keep))
+            {
+                existing.Details = Clean(keep.Details);
+                if (existing.Code == Codes.TourFeature.Custom) existing.Name = keep.Name!.Trim(); // puede cambiar mayúsculas
+            }
             else
             {
                 tour.Features.Remove(existing);
                 db.TourFeatures.Remove(existing);
             }
         }
-        foreach (var (code, details) in wanted)
-            tour.Features.Add(new TourFeature { TourFeatureId = Guid.CreateVersion7(), TourId = tour.TourId, Code = code, Details = details });
+        foreach (var f in requested.Where(f => wanted.ContainsKey(FeatureKey(f.Code, f.Name))))
+        {
+            var code = f.Code.Trim().ToUpperInvariant();
+            tour.Features.Add(new TourFeature
+            {
+                TourFeatureId = Guid.CreateVersion7(), TourId = tour.TourId, Code = code,
+                Name = code == Codes.TourFeature.Custom ? f.Name!.Trim() : null, Details = Clean(f.Details),
+            });
+        }
+
+        static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
     }
 
     private static void ApplyDays(OperationCalendar c, ScheduleDays d)
@@ -410,9 +432,15 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         .Check(r.DurationMinutes > 0, "durationMinutes", "Must be more than 0.")
         .MaxLength(r.Restrictions, "restrictions", 1000)
         .MaxLength(r.Recommendations, "recommendations", 1000)
-        .Check(r.Features is null || r.Features.All(f => Codes.TourFeature.All.Contains(f.Code?.Trim().ToUpperInvariant())),
-            "features", "Unknown feature. Use one of: " + string.Join(", ", Codes.TourFeature.All) + ".")
-        .Check(r.Features is null || r.Features.Select(f => f.Code?.Trim().ToUpperInvariant()).Distinct().Count() == r.Features.Count,
+        .Check(r.Features is null || r.Features.All(f => Codes.TourFeature.All.Contains(f.Code?.Trim().ToUpperInvariant())
+                || f.Code?.Trim().ToUpperInvariant() == Codes.TourFeature.Custom),
+            "features", "Unknown feature. Use one of: " + string.Join(", ", Codes.TourFeature.All) + ", or CUSTOM with a name.")
+        .Check(r.Features is null || r.Features.All(f => f.Code?.Trim().ToUpperInvariant() != Codes.TourFeature.Custom
+                || (!string.IsNullOrWhiteSpace(f.Name) && f.Name.Trim().Length <= 100)),
+            "features", "A feature of your own needs a name of up to 100 characters.")
+        .Check(r.Features is null || r.Features.Count(f => f.Code?.Trim().ToUpperInvariant() == Codes.TourFeature.Custom) <= MaxCustomFeatures,
+            "features", $"At most {MaxCustomFeatures} features of your own.")
+        .Check(r.Features is null || r.Features.Select(f => FeatureKey(f.Code, f.Name)).Distinct().Count() == r.Features.Count,
             "features", "Each feature can be listed only once.")
         .Check(r.Features is null || r.Features.All(f => f.Details is null || f.Details.Length <= 500),
             "features", "Details: at most 500 characters.")

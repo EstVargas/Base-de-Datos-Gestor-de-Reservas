@@ -35,6 +35,8 @@ public static class Codes
     public static class TourFeature
     {
         public const string Pickup = "PICKUP";
+        /// <summary>Característica propia de la operadora; su nombre va en Name.</summary>
+        public const string Custom = "CUSTOM";
         public static readonly string[] All = [Pickup, "TRANSPORT", "FOOD", "DRINKS", "EQUIPMENT", "GUIDE", "ENTRANCE_FEES", "INSURANCE", "PHOTOS"];
     }
 

@@ -30,6 +30,7 @@ GO
 -- 9.2 TourFeature: lo que incluye un tour, decidido por quien lo crea.
 --   Code: PICKUP (recogida en el hotel; activa el pick up al reservar), TRANSPORT, FOOD, DRINKS, EQUIPMENT,
 --         GUIDE, ENTRANCE_FEES, INSURANCE, PHOTOS. La lista vive en la aplicación para poder crecer sin tocar la base.
+--         CUSTOM: una característica propia de la operadora; Name dice cuál es (por ejemplo "Kayak"). Puede haber varias.
 --   Details: texto libre opcional, por ejemplo "Almuerzo típico" o "Casco y chaleco".
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'TourFeature' AND schema_id = SCHEMA_ID('dbo'))
 BEGIN
@@ -37,6 +38,7 @@ BEGIN
         TourFeatureId UNIQUEIDENTIFIER NOT NULL,
         TourId        UNIQUEIDENTIFIER NOT NULL,
         Code          NVARCHAR(50)     NOT NULL,
+        Name          NVARCHAR(100)    NULL,
         Details       NVARCHAR(500)    NULL,
         CreatedAt     DATETIME2        NOT NULL DEFAULT SYSUTCDATETIME(),
         CreatedBy     UNIQUEIDENTIFIER NOT NULL,
@@ -46,8 +48,11 @@ BEGIN
         DeletedBy     UNIQUEIDENTIFIER NULL,
         CONSTRAINT PK_TourFeature PRIMARY KEY (TourFeatureId),
         CONSTRAINT FK_TourFeature_Tour FOREIGN KEY (TourId)
-            REFERENCES dbo.Tour (TourId) ON DELETE NO ACTION
+            REFERENCES dbo.Tour (TourId) ON DELETE NO ACTION,
+        CONSTRAINT CK_TourFeature_CustomName CHECK ((Code = 'CUSTOM' AND Name IS NOT NULL AND LEN(Name) > 0) OR (Code <> 'CUSTOM' AND Name IS NULL))
     );
-    CREATE UNIQUE INDEX UX_TourFeature_Tour_Code ON dbo.TourFeature (TourId, Code) WHERE DeletedAt IS NULL;
+    -- Cada característica de la lista una sola vez por tour; las propias (CUSTOM) pueden ser varias.
+    CREATE UNIQUE INDEX UX_TourFeature_Tour_Code ON dbo.TourFeature (TourId, Code) WHERE DeletedAt IS NULL AND Code <> 'CUSTOM';
+    CREATE INDEX IX_TourFeature_TourId ON dbo.TourFeature (TourId);
 END
 GO
