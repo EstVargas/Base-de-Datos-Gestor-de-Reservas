@@ -53,7 +53,7 @@ public sealed class ReservationService(
             .Include(x => x.Alliance!).ThenInclude(a => a.OperatorCompany)
             .Include(x => x.Alliance!).ThenInclude(a => a.ReservantCompany)
             .Include(x => x.Branch)
-            .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour!).ThenInclude(t => t.Features)
+            .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour)
             .Include(x => x.Participants)
             .FirstOrDefaultAsync(x => x.ReservationId == id, ct) ?? throw new NotFoundException("Reservation");
 
@@ -77,7 +77,7 @@ public sealed class ReservationService(
                 h.PreviousStatusId is { } prev ? statusCodes.GetValueOrDefault(prev) : null,
                 statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList(),
             Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.Alliance.OperatorCompany.Address),
-            TourService.OffersPickup(r.TourSchedule.Tour), r.Alliance.OperatorCompany.Address, r.Branch.Address);
+            r.TourSchedule.Tour.OffersPickup, r.Alliance.OperatorCompany.Address, r.Branch.Address);
     }
 
     /// <summary>Si el cliente llega por su cuenta, la dirección que se muestra es la de la oficina de la operadora.</summary>
@@ -287,7 +287,7 @@ public sealed class ReservationService(
     {
         var type = req?.Type?.Trim().ToUpperInvariant();
         var notes = string.IsNullOrWhiteSpace(req?.Notes) ? null : req.Notes.Trim();
-        if (!TourService.OffersPickup(tour))
+        if (!tour.OffersPickup)
         {
             if (type is not null and not Codes.Pickup.OwnWay)
                 throw new BusinessRuleException("pickup_not_offered", "This tour doesn't include pick-up. The customer goes to the operator's office.");
@@ -330,7 +330,6 @@ public sealed class ReservationService(
         var schedule = await db.TourSchedules
             .Include(s => s.ScheduleStatus).Include(s => s.OperationCalendar)
             .Include(s => s.Tour!).ThenInclude(t => t.TourStatus)
-            .Include(s => s.Tour!).ThenInclude(t => t.Features)
             .FirstOrDefaultAsync(s => s.TourScheduleId == scheduleId, ct) ?? throw new NotFoundException("Schedule");
         var tour = schedule.Tour!;
         var operatorCompany = await db.Companies.IgnoreQueryFilters([QueryFilters.Tenant])

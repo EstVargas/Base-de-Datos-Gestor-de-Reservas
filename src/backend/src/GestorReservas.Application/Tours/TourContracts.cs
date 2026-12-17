@@ -1,17 +1,9 @@
 namespace GestorReservas.Application.Tours;
 
-/// <summary>Features: lo que incluye el tour. NULL al editar deja las que tiene.</summary>
+/// <summary>OffersPickup: el tour incluye pick up. NULL al editar deja lo que tiene; al crear es false.</summary>
 public sealed record TourRequest(
     Guid? OperatorCompanyId, string Code, string Name, string? Description, int DurationMinutes,
-    string? Restrictions, string? Recommendations, IReadOnlyList<TourFeatureRequest>? Features = null);
-
-/// <summary>
-/// Code de Codes.TourFeature (PICKUP, TRANSPORT, FOOD...) o CUSTOM para una propia, con su Name (por ejemplo "Kayak").
-/// Details es opcional, por ejemplo "Almuerzo típico".
-/// </summary>
-public sealed record TourFeatureRequest(string Code, string? Details, string? Name = null);
-
-public sealed record TourFeatureDto(string Code, string? Name, string? Details);
+    string? Restrictions, string? Recommendations, bool? OffersPickup = null);
 
 public sealed record ScheduleDays(bool Monday, bool Tuesday, bool Wednesday, bool Thursday, bool Friday, bool Saturday, bool Sunday)
 {
@@ -24,11 +16,11 @@ public sealed record ScheduleRequest(string StartTime, int Capacity, decimal Pri
 public sealed record ScheduleDto(
     Guid TourScheduleId, Guid TourId, string StartTime, int Capacity, decimal Price, string CurrencyCode, string Status, ScheduleDays Days);
 
-/// <summary>OffersPickup: el tour incluye PICKUP, así que al reservar se pide dónde recoger al cliente.</summary>
+/// <summary>OffersPickup: al reservar se pide dónde recoger al cliente. OperatorAddress es el punto de encuentro.</summary>
 public sealed record TourDto(
     Guid TourId, Guid OperatorCompanyId, string OperatorName, string TimeZoneId, string Code, string Name, string? Description,
     int DurationMinutes, string? Restrictions, string? Recommendations, string Status, IReadOnlyList<ScheduleDto> Schedules,
-    IReadOnlyList<TourFeatureDto> Features, bool OffersPickup, string? OperatorAddress);
+    bool OffersPickup, string? OperatorAddress);
 
 public sealed record TourSummary(Guid TourId, Guid OperatorCompanyId, string OperatorName, string Code, string Name, int DurationMinutes, string Status);
 

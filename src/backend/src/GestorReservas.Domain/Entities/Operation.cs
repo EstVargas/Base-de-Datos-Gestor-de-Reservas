@@ -13,24 +13,12 @@ public class Tour : SoftDeletableEntity
     public int DurationMinutes { get; set; }
     public string? Restrictions { get; set; }
     public string? Recommendations { get; set; }
+    /// <summary>Bloque 9: el tour incluye pick up; al reservar se elige dónde recoger al cliente.</summary>
+    public bool OffersPickup { get; set; }
 
     public Company? OperatorCompany { get; set; }
     public TourStatus? TourStatus { get; set; }
     public ICollection<TourSchedule> Schedules { get; set; } = [];
-    public ICollection<TourFeature> Features { get; set; } = [];
-}
-
-/// <summary>Algo que incluye el tour: pick up, transporte, alimentación, equipo... (bloque 9).</summary>
-public class TourFeature : SoftDeletableEntity
-{
-    public Guid TourFeatureId { get; set; }
-    public Guid TourId { get; set; }
-    public string Code { get; set; } = "";
-    /// <summary>Solo en características propias (Code = CUSTOM), por ejemplo "Kayak".</summary>
-    public string? Name { get; set; }
-    public string? Details { get; set; }
-
-    public Tour? Tour { get; set; }
 }
 
 public class TourSchedule : SoftDeletableEntity

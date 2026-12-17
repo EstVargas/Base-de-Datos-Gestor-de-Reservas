@@ -31,15 +31,6 @@ public static class Codes
         public static readonly string[] All = [Branch, Custom, OwnWay];
     }
 
-    /// <summary>Lo que incluye un tour (tabla TourFeature). PICKUP activa el pick up al reservar.</summary>
-    public static class TourFeature
-    {
-        public const string Pickup = "PICKUP";
-        /// <summary>Característica propia de la operadora; su nombre va en Name.</summary>
-        public const string Custom = "CUSTOM";
-        public static readonly string[] All = [Pickup, "TRANSPORT", "FOOD", "DRINKS", "EQUIPMENT", "GUIDE", "ENTRANCE_FEES", "INSURANCE", "PHOTOS"];
-    }
-
     public static class CompanyType
     {
         public const string Operator = "OPERATOR";

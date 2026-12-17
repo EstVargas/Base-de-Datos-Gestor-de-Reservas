@@ -1123,29 +1123,7 @@ fieldset {
   gap: 18px;
 }
 
-/* ---------- Características del tour y pick up ---------- */
-.feature-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.feature-row {
-  display: grid;
-  grid-template-columns: 200px 1fr;
-  gap: 8px;
-  align-items: center;
-}
-.feature-row > .day-pick {
-  justify-self: start;
-}
-.feature-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+/* ---------- Pick up ---------- */
 .pickup-fields {
   border: 0;
   padding: 0;
@@ -1162,14 +1140,4 @@ fieldset {
 }
 .block {
   display: block;
-}
-@media (max-width: 640px) {
-  .feature-row {
-    grid-template-columns: 1fr;
-  }
-}
-.feature-custom-details {
-  display: flex;
-  gap: 6px;
-  align-items: center;
 }

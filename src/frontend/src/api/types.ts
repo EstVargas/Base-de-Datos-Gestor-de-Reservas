@@ -176,24 +176,13 @@ export interface TourSummary {
   status: string;
 }
 
-/** Lo que incluye un tour. PICKUP activa el pick up al reservar. */
-export const TOUR_FEATURES = ['PICKUP', 'TRANSPORT', 'FOOD', 'DRINKS', 'EQUIPMENT', 'GUIDE', 'ENTRANCE_FEES', 'INSURANCE', 'PHOTOS'] as const;
-export type TourFeatureCode = (typeof TOUR_FEATURES)[number];
-
-/** CUSTOM es una característica propia de la operadora; su nombre va en name. */
-export interface TourFeature {
-  code: TourFeatureCode | 'CUSTOM';
-  name: string | null;
-  details: string | null;
-}
-
 export interface Tour extends TourSummary {
   timeZoneId: string;
   description: string | null;
   restrictions: string | null;
   recommendations: string | null;
   schedules: Schedule[];
-  features: TourFeature[];
+  /** Al reservar se pide dónde recoger al cliente. */
   offersPickup: boolean;
   operatorAddress: string | null;
 }
@@ -206,7 +195,7 @@ export interface TourInput {
   durationMinutes: number;
   restrictions: string | null;
   recommendations: string | null;
-  features: TourFeature[];
+  offersPickup: boolean;
 }
 
 export interface CalendarException {

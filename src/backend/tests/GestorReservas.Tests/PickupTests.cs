@@ -30,13 +30,12 @@ public sealed class PickupTests(DatabaseFixture fx) : IAsyncLifetime
         Assert.Contains($"\"title\":\"{code}\"", body);
     }
 
-    /// <summary>Un tour activo con pick up, transporte y almuerzo, y un horario a las 09:00.</summary>
+    /// <summary>Un tour activo con pick up y un horario a las 09:00.</summary>
     private async Task<(TourDto Tour, ScheduleDto Schedule)> PickupTourAsync()
     {
         var op = await fx.ClientAsync("operator.a@test.local");
         var code = "PU-" + Guid.NewGuid().ToString("N")[..6];
-        var tour = await PostAsync<TourDto>(op, "/api/tours", new TourRequest(null, code, "Tour con pick up", null, 180, null, null,
-            [new TourFeatureRequest("PICKUP", null), new TourFeatureRequest("food", "Almuerzo típico"), new TourFeatureRequest("TRANSPORT", null)]));
+        var tour = await PostAsync<TourDto>(op, "/api/tours", new TourRequest(null, code, "Tour con pick up", null, 180, null, null, OffersPickup: true));
         await PostAsync<TourDto>(op, $"/api/tours/{tour.TourId}/status", new StatusRequest(Codes.Status.Active));
         var schedule = await PostAsync<ScheduleDto>(op, $"/api/tours/{tour.TourId}/schedules",
             new ScheduleRequest("09:00", 20, 80m, "USD", EveryDay));
@@ -69,48 +68,16 @@ public sealed class PickupTests(DatabaseFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Tour_features_are_saved_replaced_and_validated()
+    public async Task Tour_pickup_is_chosen_by_the_creator_and_kept_when_not_sent()
     {
         var (tour, _) = await PickupTourAsync();
         Assert.True(tour.OffersPickup);
-        Assert.Equal(["PICKUP", "TRANSPORT", "FOOD"], tour.Features.Select(f => f.Code));
-        Assert.Equal("Almuerzo típico", tour.Features.Single(f => f.Code == "FOOD").Details);
         Assert.Equal("Oficina OPERADORA-A, San José", tour.OperatorAddress);
 
         var op = await fx.ClientAsync("operator.a@test.local");
-        var request = new TourRequest(null, tour.Code, tour.Name, null, 180, null, null,
-            [new TourFeatureRequest("FOOD", "Desayuno"), new TourFeatureRequest("EQUIPMENT", "Casco")]);
-        var updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request);
-        Assert.False(updated.OffersPickup);
-        Assert.Equal(["FOOD", "EQUIPMENT"], updated.Features.Select(f => f.Code));
-        Assert.Equal("Desayuno", updated.Features[0].Details);
-
-        // Volver a poner una que se quitó no choca con la fila borrada.
-        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features = [new TourFeatureRequest("PICKUP", null)] });
-        Assert.True(updated.OffersPickup);
-
-        // Sin Features al editar, se quedan las que tiene.
-        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features = null, Name = "Otro nombre" });
-        Assert.Equal(["PICKUP"], updated.Features.Select(f => f.Code));
-
-        // Características propias: varias, con nombre, y se pueden renombrar en mayúsculas sin duplicarse.
-        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features =
-            [new TourFeatureRequest("PICKUP", null), new TourFeatureRequest("CUSTOM", "2 horas", "Kayak"), new TourFeatureRequest("custom", null, "Snorkel")] });
-        Assert.Equal(["PICKUP", "CUSTOM", "CUSTOM"], updated.Features.Select(f => f.Code));
-        Assert.Equal(["Kayak", "Snorkel"], updated.Features.Where(f => f.Code == "CUSTOM").Select(f => f.Name));
-        updated = await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { Features =
-            [new TourFeatureRequest("CUSTOM", "3 horas", "KAYAK")] });
-        Assert.Equal("KAYAK", Assert.Single(updated.Features).Name);
-        Assert.Equal("3 horas", updated.Features[0].Details);
-        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with { Features = [new TourFeatureRequest("CUSTOM", null, " ")] }),
-            HttpStatusCode.BadRequest, "validation");
-        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with
-            { Features = [new TourFeatureRequest("CUSTOM", null, "Kayak"), new TourFeatureRequest("CUSTOM", null, "kayak")] }), HttpStatusCode.BadRequest, "validation");
-
-        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with { Features = [new TourFeatureRequest("SPA", null)] }),
-            HttpStatusCode.BadRequest, "validation");
-        await AssertProblem(await op.PutAsJsonAsync($"/api/tours/{tour.TourId}", request with
-            { Features = [new TourFeatureRequest("FOOD", null), new TourFeatureRequest("food", null)] }), HttpStatusCode.BadRequest, "validation");
+        var request = new TourRequest(null, tour.Code, "Otro nombre", null, 180, null, null);
+        Assert.True((await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request)).OffersPickup);
+        Assert.False((await PutAsync<TourDto>(op, $"/api/tours/{tour.TourId}", request with { OffersPickup = false })).OffersPickup);
     }
 
     [Fact]

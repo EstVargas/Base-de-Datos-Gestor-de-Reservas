@@ -229,7 +229,11 @@
     "hoursMinutes": "{{h}} h {{m}} min",
     "confirmDelete": "¿Eliminar el tour {{name}}? Solo se puede si no tiene reservas próximas.",
     "notPublishedHelp": "Este tour no está publicado, así que las agencias no lo ven. Cuando tenga al menos un horario, cambie el estado a Activo.",
-    "meetingPoint": "Punto de encuentro"
+    "meetingPoint": "Punto de encuentro",
+    "offersPickup": "Este tour incluye pick up",
+    "offersPickupHint": "Al reservar se pide dónde recoger al cliente, y usted confirma la hora del pick up.",
+    "pickupYes": "Incluye pick up",
+    "pickupNo": "No incluye; el cliente llega a la oficina"
   },
   "schedule": {
     "title": "Horarios",
@@ -403,38 +407,6 @@
     "reservations": "Reservas confirmadas",
     "participants": "Personas",
     "empty": "No hay reservas confirmadas en este año."
-  },
-  "feature": {
-    "title": "Qué incluye",
-    "includes": "Incluye",
-    "none": "Nada indicado",
-    "detailsFor": "Detalle de {{name}}",
-    "pickupHint": "Si marca Pick up en el hotel, al reservar se pide dónde recoger al cliente y usted confirma la hora del pick up.",
-    "PICKUP": "Pick up en el hotel",
-    "TRANSPORT": "Transporte",
-    "FOOD": "Alimentación",
-    "DRINKS": "Bebidas",
-    "EQUIPMENT": "Equipo",
-    "GUIDE": "Guía",
-    "ENTRANCE_FEES": "Entradas",
-    "INSURANCE": "Seguro",
-    "PHOTOS": "Fotos",
-    "placeholder": {
-      "PICKUP": "Ej.: hoteles de Tamarindo y Flamingo",
-      "TRANSPORT": "Ej.: buseta con aire acondicionado",
-      "FOOD": "Ej.: almuerzo típico",
-      "DRINKS": "Ej.: agua y refrescos",
-      "EQUIPMENT": "Ej.: casco, chaleco y arnés",
-      "GUIDE": "Ej.: guía bilingüe",
-      "ENTRANCE_FEES": "Ej.: entrada al parque nacional",
-      "INSURANCE": "Ej.: póliza de accidentes",
-      "PHOTOS": "Ej.: fotos digitales del tour"
-    },
-    "custom": "Características propias",
-    "customName": "Nombre",
-    "customNamePlaceholder": "Ej.: Kayak",
-    "customDetailsPlaceholder": "Detalle opcional",
-    "addCustom": "Agregar característica propia"
   },
   "pickup": {
     "title": "Pick up",

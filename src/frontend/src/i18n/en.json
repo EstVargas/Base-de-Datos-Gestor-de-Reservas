@@ -229,7 +229,11 @@
     "hoursMinutes": "{{h}} h {{m}} min",
     "confirmDelete": "Delete the tour {{name}}? Only possible if it has no upcoming reservations.",
     "notPublishedHelp": "This tour isn't published, so agencies can't see it. Once it has at least one schedule, change its status to Active.",
-    "meetingPoint": "Meeting point"
+    "meetingPoint": "Meeting point",
+    "offersPickup": "This tour includes pick-up",
+    "offersPickupHint": "Bookings ask where to pick up the customer, and you confirm the pick-up time.",
+    "pickupYes": "Includes pick-up",
+    "pickupNo": "Not included; the customer comes to the office"
   },
   "schedule": {
     "title": "Schedules",
@@ -403,38 +407,6 @@
     "reservations": "Confirmed reservations",
     "participants": "People",
     "empty": "No confirmed reservations this year."
-  },
-  "feature": {
-    "title": "What's included",
-    "includes": "Includes",
-    "none": "Nothing listed",
-    "detailsFor": "{{name}} details",
-    "pickupHint": "If you tick Hotel pick-up, bookings ask where to pick up the customer and you confirm the pick-up time.",
-    "PICKUP": "Hotel pick-up",
-    "TRANSPORT": "Transport",
-    "FOOD": "Food",
-    "DRINKS": "Drinks",
-    "EQUIPMENT": "Equipment",
-    "GUIDE": "Guide",
-    "ENTRANCE_FEES": "Entrance fees",
-    "INSURANCE": "Insurance",
-    "PHOTOS": "Photos",
-    "placeholder": {
-      "PICKUP": "E.g. hotels in Tamarindo and Flamingo",
-      "TRANSPORT": "E.g. air-conditioned van",
-      "FOOD": "E.g. local lunch",
-      "DRINKS": "E.g. water and soft drinks",
-      "EQUIPMENT": "E.g. helmet, vest and harness",
-      "GUIDE": "E.g. bilingual guide",
-      "ENTRANCE_FEES": "E.g. national park entrance",
-      "INSURANCE": "E.g. accident insurance",
-      "PHOTOS": "E.g. digital photos of the tour"
-    },
-    "custom": "Your own features",
-    "customName": "Name",
-    "customNamePlaceholder": "E.g. Kayak",
-    "customDetailsPlaceholder": "Optional details",
-    "addCustom": "Add your own feature"
   },
   "pickup": {
     "title": "Pick-up",
