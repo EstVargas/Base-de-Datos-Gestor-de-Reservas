@@ -124,6 +124,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
     durationMinutes: z.coerce.number<string>().int().min(1, t('validation.positive')),
     restrictions: z.string().optional(),
     recommendations: z.string().optional(),
+    offersPickup: z.boolean(),
   });
   type In = z.input<typeof schema>;
   type Out = z.output<typeof schema>;
@@ -137,6 +138,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
       durationMinutes: String(initial?.durationMinutes ?? 120),
       restrictions: initial?.restrictions ?? '',
       recommendations: initial?.recommendations ?? '',
+      offersPickup: initial?.offersPickup ?? false,
     },
   });
   const e = formState.errors;
@@ -150,6 +152,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
       durationMinutes: v.durationMinutes,
       restrictions: v.restrictions || null,
       recommendations: v.recommendations || null,
+      offersPickup: v.offersPickup,
     };
     try {
       onSaved(initial ? await api.put<Tour>(`/api/tours/${initial.tourId}`, body) : await api.post<Tour>('/api/tours', body));
@@ -192,6 +195,13 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
         <Field label={t('tour.recommendations')} error={e.recommendations?.message} wide>
           <textarea rows={2} {...register('recommendations')} />
         </Field>
+        <div className="field field-wide">
+          <label className="choice">
+            <input type="checkbox" {...register('offersPickup')} />
+            <span>{t('tour.offersPickup')}</span>
+          </label>
+          <span className="field-hint">{t('tour.offersPickupHint')}</span>
+        </div>
       </div>
       <div className="form-actions">
         <Button onClick={onCancel}>{t('common.cancel')}</Button>

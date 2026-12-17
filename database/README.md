@@ -4,7 +4,7 @@ SQL Server (Express sirve para producción hasta 10 GB por base de datos).
 
 ## Orden de ejecución
 
-1. `schema/01_Estados.sql` a `schema/08_Pagos_y_Liquidaciones.sql`, en orden.
+1. `schema/01_Estados.sql` a `schema/09_PickUp.sql`, en orden.
 2. `seed/01_Catalogos.sql`: estados, tipos de empresa, roles, permisos y la matriz rol-permiso.
 3. `seed/02_Plantillas.sql`: plantillas de correo para los avisos de reservas (español e inglés).
 4. `schema/99_Validacion.sql`: debe devolver 31 tablas.
@@ -30,3 +30,14 @@ Ejecutar `schema/99_Validacion.sql`. Si devuelve 26, faltan `OperationCalendar` 
 3. `schema/99_Validacion.sql` debe devolver 31.
 
 Las reservas que ya existían quedan como "pago total el día del tour", que es como funcionaban antes.
+
+## Bloque 9: pick up (aprobado 2026-12-17)
+
+`schema/09_PickUp.sql` solo agrega columnas, se puede ejecutar más de una vez y no cambia datos existentes:
+
+- `Tour.OffersPickup`: si el tour incluye pick up (por defecto no).
+- `Reservation`: `PickupType` (`BRANCH` donde siempre, `CUSTOM` otro lugar, `OWN_WAY` llega por su cuenta), `PickupAddress` (copia de la dirección al reservar), `PickupNotes` y `PickupTime` (la pone la operadora al confirmar). Las reservas anteriores quedan con `NULL`.
+
+En una base que ya existe: ejecutar `schema/09_PickUp.sql` y otra vez `seed/02_Plantillas.sql` (agrega el pick up a los correos de reserva nueva, modificada y confirmada).
+
+La dirección de empresas y sucursales ya existía en la base; ahora la aplicación la pide como obligatoria al crear o editar.

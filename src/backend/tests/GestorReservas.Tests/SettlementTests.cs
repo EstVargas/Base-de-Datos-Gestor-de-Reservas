@@ -35,9 +35,9 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var code = "R" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var sa = await fx.ClientAsync(SuperAdminEmail);
         var company = await PostAsync<CompanyDto>(sa, "/api/companies", new CompanyRequest(code, code + " S.A.", code, Codes.CompanyType.Reservant,
-            null, code.ToLower() + "@test.local", null, null, "CR", "USD", "America/Costa_Rica"));
+            null, code.ToLower() + "@test.local", null, "San José, Costa Rica", "CR", "USD", "America/Costa_Rica"));
         var branch = await PostAsync<BranchDto>(sa, $"/api/companies/{company.CompanyId}/branches",
-            new BranchRequest(code + "1", "Sucursal", null, null, null, "CR", "America/Costa_Rica"));
+            new BranchRequest(code + "1", "Sucursal", null, null, "Tamarindo, Guanacaste", "CR", "America/Costa_Rica"));
         var agent = $"agent.{code.ToLower()}@test.local";
         var admin = $"admin.{code.ToLower()}@test.local";
         await PostAsync<UserDto>(sa, "/api/users", new CreateUserRequest(company.CompanyId, branch.BranchId, Codes.Role.ReservantAgent, "A", "B", agent, null, Password));

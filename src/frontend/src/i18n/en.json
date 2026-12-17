@@ -266,7 +266,12 @@
     "minutes_other": "{{count}} minutes",
     "hoursMinutes": "{{h}} h {{m}} min",
     "confirmDelete": "Delete the tour {{name}}? Only possible if it has no upcoming reservations.",
-    "notPublishedHelp": "This tour isn't published, so agencies can't see it. Once it has at least one schedule, change its status to Active."
+    "notPublishedHelp": "This tour isn't published, so agencies can't see it. Once it has at least one schedule, change its status to Active.",
+    "meetingPoint": "Meeting point",
+    "offersPickup": "This tour includes pick-up",
+    "offersPickupHint": "Bookings ask where to pick up the customer, and you confirm the pick-up time.",
+    "pickupYes": "Includes pick-up",
+    "pickupNo": "Not included; the customer comes to the office"
   },
   "schedule": {
     "title": "Schedules",
@@ -529,5 +534,29 @@
     "paidHelp": "Whoever receives the money confirms it arrived.",
     "rejectedReleased": "Settlement rejected: its reservations are pending again.",
     "converted": "total {{amount}} · rate {{rate}}"
+  },
+  "pickup": {
+    "title": "Pick-up",
+    "where": "Where do we pick up the customer?",
+    "meetingPoint": "Meeting point",
+    "type": {
+      "BRANCH": "The usual place (branch address)",
+      "CUSTOM": "Somewhere else",
+      "OWN_WAY": "Goes to the operator's office on their own"
+    },
+    "branchNoAddress": "This branch has no address. Add it to the branch or write another place.",
+    "address": "Pick-up address",
+    "addressPlaceholder": "Hotel, address or landmark",
+    "notes": "Directions",
+    "notesHint": "Optional. E.g. lobby, by the front desk.",
+    "timeHint": "The operator sets the pick-up time when confirming the reservation.",
+    "ownWayHint": "The customer goes to the operator's office on their own before the tour starts.",
+    "ownWayShort": "Goes on their own",
+    "notOffered": "This tour doesn't include pick-up. The customer goes on their own to: {{address}}.",
+    "timePending": "Time to be confirmed",
+    "time": "Pick-up time",
+    "timeBefore": "Before the tour leaves ({{start}}).",
+    "changeTime": "Change pick-up time",
+    "confirmText": "Set the time you'll pick up the customer at {{place}}. The tour leaves at {{start}}."
   }
 }

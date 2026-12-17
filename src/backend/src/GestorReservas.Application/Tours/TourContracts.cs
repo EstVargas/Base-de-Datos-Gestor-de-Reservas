@@ -1,8 +1,9 @@
 namespace GestorReservas.Application.Tours;
 
+/// <summary>OffersPickup: el tour incluye pick up. NULL al editar deja lo que tiene; al crear es false.</summary>
 public sealed record TourRequest(
     Guid? OperatorCompanyId, string Code, string Name, string? Description, int DurationMinutes,
-    string? Restrictions, string? Recommendations);
+    string? Restrictions, string? Recommendations, bool? OffersPickup = null);
 
 public sealed record ScheduleDays(bool Monday, bool Tuesday, bool Wednesday, bool Thursday, bool Friday, bool Saturday, bool Sunday)
 {
@@ -15,9 +16,11 @@ public sealed record ScheduleRequest(string StartTime, int Capacity, decimal Pri
 public sealed record ScheduleDto(
     Guid TourScheduleId, Guid TourId, string StartTime, int Capacity, decimal Price, string CurrencyCode, string Status, ScheduleDays Days);
 
+/// <summary>OffersPickup: al reservar se pide dónde recoger al cliente. OperatorAddress es el punto de encuentro.</summary>
 public sealed record TourDto(
     Guid TourId, Guid OperatorCompanyId, string OperatorName, string TimeZoneId, string Code, string Name, string? Description,
     int DurationMinutes, string? Restrictions, string? Recommendations, string Status, IReadOnlyList<ScheduleDto> Schedules,
+    bool OffersPickup, string? OperatorAddress,
     CancellationPolicyDto CancellationPolicy);
 
 /// <summary>Cancelar con MinHoursBefore horas o más de anticipación cobra PenaltyPercent del total.</summary>

@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Availability, BookingTerms, Branch, CancellationPolicy, Paged, Participant, PaymentMode, Reservation, Tour, TourSummary } from '../api/types';
+import type { Availability, BookingTerms, Branch, CancellationPolicy, Paged, Participant, PaymentMode, PickupInput, Reservation, Tour, TourSummary } from '../api/types';
+import { PickupFields } from '../components/forms/PickupFields';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader } from '../components/ui';
 import { ParticipantsForm } from '../components/forms/ParticipantsForm';
@@ -185,10 +186,23 @@ export function BookTourPage() {
   const needsBranch = !user?.branchId;
   const [branchId, setBranchId] = useState('');
   const [branchMissing, setBranchMissing] = useState(false);
+  const [pickup, setPickup] = useState<PickupInput>({ type: 'BRANCH', address: null, notes: null });
+  const [pickupError, setPickupError] = useState<string | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('FULL_AT_TOUR');
   const days = 14;
 
   const tour = useQuery({ queryKey: ['tour', tourId], queryFn: () => api.get<Tour>(`/api/tours/${tourId}`) });
+  // La dirección de la sucursal es el pick up "de siempre".
+  const pickupBranchId = needsBranch ? branchId : user?.branchId;
+  const branch = useQuery({
+    queryKey: ['branch', pickupBranchId],
+    queryFn: () => api.get<Branch>(`/api/branches/${pickupBranchId}`),
+    enabled: !!pickupBranchId && !!tour.data?.offersPickup,
+  });
+  const branchAddress = branch.isSuccess ? branch.data.address : undefined;
+  useEffect(() => {
+    if (branchAddress === null && pickup.type === 'BRANCH') setPickup((p) => ({ ...p, type: 'CUSTOM' }));
+  }, [branchAddress, pickup.type]);
   const availability = useQuery({
     queryKey: ['availability', tourId, from],
     queryFn: () => api.get<Availability[]>(`/api/tours/${tourId}/availability`, { from, to: addDays(from, days - 1) }),
@@ -223,12 +237,19 @@ export function BookTourPage() {
       setBranchMissing(true);
       return;
     }
+    const offersPickup = !!tour.data?.offersPickup;
+    if (offersPickup && pickup.type === 'CUSTOM' && !pickup.address?.trim()) {
+      setPickupError(t('validation.required'));
+      return;
+    }
+    setPickupError(null);
     try {
       const r = await api.post<Reservation>('/api/reservations', {
         tourScheduleId: slot.tourScheduleId,
         tourDate: slot.date,
         branchId: needsBranch ? branchId : null,
         participants,
+        pickup: offersPickup ? pickup : { type: 'OWN_WAY', address: null, notes: null },
         paymentMode,
       });
       qc.invalidateQueries({ queryKey: ['availability', tourId] });
@@ -345,6 +366,11 @@ export function BookTourPage() {
               ) : null}
             </>
           ) : null}
+          {x.offersPickup ? (
+            <PickupFields value={pickup} onChange={setPickup} branchAddress={branchAddress} operatorAddress={x.operatorAddress} error={pickupError} />
+          ) : (
+            <div className="alert alert-info">{t('pickup.notOffered', { address: x.operatorAddress || x.operatorName })}</div>
+          )}
           {terms.data ? (
             <>
               <PaymentModePicker terms={terms.data} value={paymentMode} onChange={setPaymentMode} />

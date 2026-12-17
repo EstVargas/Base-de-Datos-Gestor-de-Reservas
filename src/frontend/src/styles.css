@@ -1123,6 +1123,25 @@ fieldset {
   gap: 18px;
 }
 
+/* ---------- Pick up ---------- */
+.pickup-fields {
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choice-top {
+  align-items: flex-start;
+}
+.choice-top > input {
+  margin-top: 4px;
+}
+.block {
+  display: block;
+}
+
 /* ---------- Pagos entre aliados ---------- */
 .payment-modes {
   border: 1px solid var(--border);

@@ -29,7 +29,7 @@ export function CompanyForm({
     taxIdentification: optional(),
     email: optionalEmail(t),
     phone: optional(),
-    address: optional(),
+    address: required(t),
     countryCode: country(t),
     currencyCode: currency(t),
     timeZoneId: required(t),
@@ -136,7 +136,7 @@ export function BranchForm({
     name: required(t),
     email: optionalEmail(t),
     phone: optional(),
-    address: optional(),
+    address: required(t),
     countryCode: country(t),
     timeZoneId: required(t),
   });

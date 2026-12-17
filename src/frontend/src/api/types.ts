@@ -209,6 +209,9 @@ export interface Tour extends TourSummary {
   restrictions: string | null;
   recommendations: string | null;
   schedules: Schedule[];
+  /** Al reservar se pide dónde recoger al cliente. */
+  offersPickup: boolean;
+  operatorAddress: string | null;
   cancellationPolicy: CancellationPolicy;
 }
 
@@ -231,6 +234,7 @@ export interface TourInput {
   durationMinutes: number;
   restrictions: string | null;
   recommendations: string | null;
+  offersPickup: boolean;
 }
 
 export interface CalendarException {
@@ -284,6 +288,7 @@ export interface ReservationSummary {
   totalPrice: number;
   currencyCode: string;
   createdAt: string;
+  pickup: Pickup;
   paymentMode: PaymentMode;
 }
 
@@ -408,6 +413,24 @@ export interface Settlement {
   lines: LedgerLine[] | null;
 }
 
+/** BRANCH: la dirección de la sucursal ("donde siempre"). CUSTOM: otra dirección. OWN_WAY: llega por su cuenta a la oficina. */
+export type PickupType = 'BRANCH' | 'CUSTOM' | 'OWN_WAY';
+
+export interface PickupInput {
+  type: PickupType;
+  address: string | null;
+  notes: string | null;
+}
+
+/** type es null en reservas anteriores al pick up. Con OWN_WAY, address es la oficina de la operadora. */
+export interface Pickup {
+  type: PickupType | null;
+  address: string | null;
+  notes: string | null;
+  time: string | null;
+  needsTime: boolean;
+}
+
 export interface Reservation {
   reservationId: string;
   status: string;
@@ -439,6 +462,10 @@ export interface Reservation {
   canModify: boolean;
   participants: Participant[];
   history: StatusHistory[];
+  pickup: Pickup;
+  offersPickup: boolean;
+  operatorAddress: string | null;
+  branchAddress: string | null;
   payment: ReservationPayment;
 }
 

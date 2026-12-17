@@ -56,7 +56,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Select(ToDto).ToList();
         return new TourDto(tour.TourId, tour.OperatorCompanyId, tour.OperatorCompany!.CommercialName, tour.OperatorCompany.TimeZoneId,
             tour.Code, tour.Name, tour.Description, tour.DurationMinutes, tour.Restrictions, tour.Recommendations,
-            tour.TourStatus!.Code, schedules, PolicyOf(tour));
+            tour.TourStatus!.Code, schedules, tour.OffersPickup, tour.OperatorCompany.Address, PolicyOf(tour));
     }
 
     public static CancellationPolicyDto PolicyOf(Tour tour) => new(tour.NoShowPenaltyPercent,
@@ -391,6 +391,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         t.DurationMinutes = r.DurationMinutes;
         t.Restrictions = r.Restrictions?.Trim();
         t.Recommendations = r.Recommendations?.Trim();
+        if (r.OffersPickup is { } pickup) t.OffersPickup = pickup;
     }
 
     private static void ApplyDays(OperationCalendar c, ScheduleDays d)

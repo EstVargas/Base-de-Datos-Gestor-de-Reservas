@@ -13,6 +13,8 @@ public class Tour : SoftDeletableEntity
     public int DurationMinutes { get; set; }
     public string? Restrictions { get; set; }
     public string? Recommendations { get; set; }
+    /// <summary>Bloque 9: el tour incluye pick up; al reservar se elige dónde recoger al cliente.</summary>
+    public bool OffersPickup { get; set; }
     /// <summary>Porcentaje del total que se cobra si el cliente no se presenta.</summary>
     public decimal NoShowPenaltyPercent { get; set; } = 100;
 
@@ -96,6 +98,13 @@ public class Reservation : SoftDeletableEntity
     public DateTime? ConfirmationDate { get; set; }
     public DateTime? CancellationDate { get; set; }
     public string? CancellationReason { get; set; }
+    /// <summary>BRANCH, CUSTOM u OWN_WAY (Codes.Pickup). NULL en reservas anteriores al bloque 9.</summary>
+    public string? PickupType { get; set; }
+    /// <summary>Copia de la dirección al reservar.</summary>
+    public string? PickupAddress { get; set; }
+    public string? PickupNotes { get; set; }
+    /// <summary>Hora local del pick up, la pone la operadora al confirmar.</summary>
+    public TimeOnly? PickupTime { get; set; }
     /// <summary>FULL_AT_TOUR, COMMISSION_PREPAID o CREDIT (ver PaymentRules).</summary>
     public string PaymentMode { get; set; } = "FULL_AT_TOUR";
     /// <summary>Política de cancelación del tour copiada al reservar (JSON, ver CancellationPolicy).</summary>

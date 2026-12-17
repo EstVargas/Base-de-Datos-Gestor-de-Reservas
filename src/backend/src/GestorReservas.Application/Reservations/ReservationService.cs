@@ -38,11 +38,12 @@ public sealed class ReservationService(
                 r.TourSchedule.TourId, TourName = r.TourSchedule.Tour!.Name,
                 OperatorName = r.Alliance!.OperatorCompany!.CommercialName, ReservantName = r.Alliance.ReservantCompany!.CommercialName,
                 BranchName = r.Branch!.Name, r.NumberOfParticipants, r.PriceSnapshot, r.CurrencyCode, r.CreatedAt, r.PaymentMode,
+                r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, OperatorAddress = r.Alliance.OperatorCompany!.Address,
             }).ToListAsync(ct);
 
         var items = rows.Select(r => new ReservationSummary(r.ReservationId, r.Status, r.TourDate, Time(r.StartTime), r.TourId, r.TourName,
             r.OperatorName, r.ReservantName, r.BranchName, r.NumberOfParticipants, r.PriceSnapshot * r.NumberOfParticipants,
-            r.CurrencyCode, r.CreatedAt, r.PaymentMode)).ToList();
+            r.CurrencyCode, r.CreatedAt, Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.OperatorAddress), r.PaymentMode)).ToList();
         return new(items, total, page.SafePage, page.SafeSize);
     }
 
@@ -77,6 +78,8 @@ public sealed class ReservationService(
             history.Select(h => new StatusHistoryDto(
                 h.PreviousStatusId is { } prev ? statusCodes.GetValueOrDefault(prev) : null,
                 statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList(),
+            Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.Alliance.OperatorCompany.Address),
+            r.TourSchedule.Tour.OffersPickup, r.Alliance.OperatorCompany.Address, r.Branch.Address,
             PaymentOf(r, status));
     }
 
@@ -119,6 +122,13 @@ public sealed class ReservationService(
             PolicyInfo(PolicyOf(schedule.Tour)));
     }
 
+    /// <summary>Si el cliente llega por su cuenta, la dirección que se muestra es la de la oficina de la operadora.</summary>
+    private static PickupDto Pickup(string? type, string? address, string? notes, TimeOnly? time, string? operatorAddress) =>
+        new(type, type == Codes.Pickup.OwnWay ? operatorAddress : address, notes, time is { } t ? Time(t) : null, NeedsPickupTime(type));
+
+    /// <summary>Hay que recoger al cliente, así que la operadora pone la hora al confirmar.</summary>
+    public static bool NeedsPickupTime(string? pickupType) => pickupType is Codes.Pickup.Branch or Codes.Pickup.Custom;
+
     // ---------- Crear ----------
 
     public async Task<ReservationDto> CreateAsync(CreateReservationRequest req, CancellationToken ct)
@@ -128,6 +138,7 @@ public sealed class ReservationService(
         var branch = await ResolveBranchAsync(req.BranchId, ct);
         var target = await LoadBookableScheduleAsync(req.TourScheduleId, req.TourDate, ct);
         var alliance = await FindAllianceAsync(target.OperatorCompanyId, branch.CompanyId, req.TourDate, ct);
+        var pickup = ResolvePickup(req.Pickup, target.Schedule.Tour!, branch);
         var count = req.Participants.Count;
         var commission = await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
         var commissionAmount = OperationRules.Commission(commission.Type, commission.Value, target.Schedule.CurrentPrice, count);
@@ -165,6 +176,9 @@ public sealed class ReservationService(
                 // Se liquida en la moneda de la alianza, con el tipo de cambio de hoy.
                 SettlementCurrencyCode = alliance.CurrencyCode,
                 ExchangeRateSnapshot = commission.Rate,
+                PickupType = pickup.Type,
+                PickupAddress = pickup.Address,
+                PickupNotes = pickup.Notes,
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
@@ -202,11 +216,16 @@ public sealed class ReservationService(
             await FindAllianceAsync(target.OperatorCompanyId, reservation.Alliance!.ReservantCompanyId, req.TourDate, ct);
 
         var count = req.Participants.Count;
+        var pickup = req.Pickup is null
+            ? new ResolvedPickup(reservation.PickupType, reservation.PickupAddress, reservation.PickupNotes)
+            : ResolvePickup(req.Pickup, target.Schedule.Tour!, reservation.Branch!);
+        var pickupChanged = pickup.Type != reservation.PickupType || pickup.Address != reservation.PickupAddress;
         var mode = NormalizeMode(req.PaymentMode) ?? reservation.PaymentMode;
         var newCommission = OperationRules.Commission(
             reservation.CommissionTypeSnapshot, reservation.CommissionValueSnapshot, reservation.PriceSnapshot, count);
-        var bookingChanged = req.TourDate != reservation.TourDate || req.TourScheduleId != reservation.TourScheduleId
-            || count != reservation.NumberOfParticipants;
+        var scheduleChanged = req.TourDate != reservation.TourDate || req.TourScheduleId != reservation.TourScheduleId;
+        // Otro lugar u otra fecha u horario: la hora de pick up hay que confirmarla otra vez.
+        var bookingChanged = scheduleChanged || pickupChanged || count != reservation.NumberOfParticipants;
 
         await uow.InTransactionAsync(async tct =>
         {
@@ -220,6 +239,11 @@ public sealed class ReservationService(
             reservation.TourScheduleId = req.TourScheduleId;
             reservation.TourDate = req.TourDate;
             reservation.NumberOfParticipants = count;
+            reservation.PickupType = pickup.Type;
+            reservation.PickupAddress = pickup.Address;
+            reservation.PickupNotes = pickup.Notes;
+            if (scheduleChanged || pickupChanged)
+                reservation.PickupTime = null;
             reservation.CommissionAmountSnapshot = newCommission;
             reservation.PaymentMode = mode;
 
@@ -242,12 +266,32 @@ public sealed class ReservationService(
 
     // ---------- Cambios de estado (spec 6.1) ----------
 
-    public Task<ReservationDto> ConfirmAsync(Guid id, CancellationToken ct) =>
+    /// <summary>Si hay que recoger al cliente, la operadora confirma con la hora del pick up (bloque 9).</summary>
+    public Task<ReservationDto> ConfirmAsync(Guid id, ConfirmRequest? req, CancellationToken ct) =>
         TransitionAsync(id, Confirmed, operatorSide: true, null, async r =>
         {
+            if (NeedsPickupTime(r.PickupType))
+                r.PickupTime = ParsePickupTime(req?.PickupTime, r.TourSchedule!.StartTime);
             r.ConfirmationDate = clock.UtcNow;
             await notifications.QueueAsync(r.ReservationId, NotificationEvents.Confirmed, ReservantEmail(r), ct);
         }, ct);
+
+    /// <summary>La operadora cambia la hora de pick up de una reserva ya confirmada. Se avisa a la reservante.</summary>
+    public async Task<ReservationDto> SetPickupTimeAsync(Guid id, PickupTimeRequest req, CancellationToken ct)
+    {
+        var r = await LoadAsync(id, ct);
+        EnsureOperatorSide(r);
+        if (r.ReservationStatus!.Code != Confirmed)
+            throw new BusinessRuleException("not_confirmed", "The pick-up time is set when confirming. This reservation isn't confirmed.");
+        if (!NeedsPickupTime(r.PickupType))
+            throw new BusinessRuleException("no_pickup", "This reservation has no pick-up: the customer goes to the operator's office.");
+        if (OperationRules.StartUtc(r.TourDate, r.TourSchedule!.StartTime, r.TimeZoneId) <= clock.UtcNow)
+            throw new BusinessRuleException("already_started", "The tour already started.");
+        r.PickupTime = ParsePickupTime(req.PickupTime, r.TourSchedule.StartTime);
+        await notifications.QueueAsync(r.ReservationId, NotificationEvents.Modified, ReservantEmail(r), ct);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
+    }
 
     public Task<ReservationDto> RejectAsync(Guid id, ReasonRequest req, CancellationToken ct)
     {
@@ -338,6 +382,51 @@ public sealed class ReservationService(
     }
 
     // ---------- Ayudantes ----------
+
+    private sealed record ResolvedPickup(string? Type, string? Address, string? Notes);
+
+    /// <summary>
+    /// Bloque 9. Tour sin pick up: el cliente llega por su cuenta. Con pick up: BRANCH copia la dirección de la sucursal,
+    /// CUSTOM usa la que se escribe y OWN_WAY no recoge.
+    /// </summary>
+    private static ResolvedPickup ResolvePickup(PickupRequest? req, Tour tour, Branch branch)
+    {
+        var type = req?.Type?.Trim().ToUpperInvariant();
+        var notes = string.IsNullOrWhiteSpace(req?.Notes) ? null : req.Notes.Trim();
+        if (!tour.OffersPickup)
+        {
+            if (type is not null and not Codes.Pickup.OwnWay)
+                throw new BusinessRuleException("pickup_not_offered", "This tour doesn't include pick-up. The customer goes to the operator's office.");
+            return new ResolvedPickup(Codes.Pickup.OwnWay, null, null);
+        }
+
+        new Validator()
+            .Check(type is not null && Codes.Pickup.All.Contains(type), "pickup.type", "Pick where to pick up the customer: BRANCH, CUSTOM or OWN_WAY.")
+            .Check(type != Codes.Pickup.Custom || !string.IsNullOrWhiteSpace(req?.Address), "pickup.address", "Required.")
+            .MaxLength(req?.Address, "pickup.address", 500)
+            .MaxLength(notes, "pickup.notes", 500)
+            .ThrowIfInvalid();
+
+        return type switch
+        {
+            Codes.Pickup.Branch => string.IsNullOrWhiteSpace(branch.Address)
+                ? throw new BusinessRuleException("branch_without_address", "This branch has no address yet. Add it to the branch, or write the pick-up address.")
+                : new ResolvedPickup(type, branch.Address.Trim(), notes),
+            Codes.Pickup.Custom => new ResolvedPickup(type, req!.Address!.Trim(), notes),
+            _ => new ResolvedPickup(Codes.Pickup.OwnWay, null, notes),
+        };
+    }
+
+    /// <summary>HH:mm, antes de la hora de inicio del tour.</summary>
+    private static TimeOnly ParsePickupTime(string? value, TimeOnly tourStart)
+    {
+        var ok = TimeOnly.TryParseExact(value?.Trim() ?? "", ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time);
+        new Validator()
+            .Check(ok, "pickupTime", "Write the pick-up time as HH:mm, like 07:15.")
+            .Check(!ok || time < tourStart, "pickupTime", $"The pick-up must be before the tour starts ({Time(tourStart)}).")
+            .ThrowIfInvalid();
+        return time;
+    }
 
     private sealed record CommissionTerms(string Type, decimal Value, string Currency, bool TourSpecific, decimal Rate);
 

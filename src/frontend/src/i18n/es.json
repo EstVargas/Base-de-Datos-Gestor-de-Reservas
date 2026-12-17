@@ -266,7 +266,12 @@
     "minutes_other": "{{count}} minutos",
     "hoursMinutes": "{{h}} h {{m}} min",
     "confirmDelete": "¿Eliminar el tour {{name}}? Solo se puede si no tiene reservas próximas.",
-    "notPublishedHelp": "Este tour no está publicado, así que las agencias no lo ven. Cuando tenga al menos un horario, cambie el estado a Activo."
+    "notPublishedHelp": "Este tour no está publicado, así que las agencias no lo ven. Cuando tenga al menos un horario, cambie el estado a Activo.",
+    "meetingPoint": "Punto de encuentro",
+    "offersPickup": "Este tour incluye pick up",
+    "offersPickupHint": "Al reservar se pide dónde recoger al cliente, y usted confirma la hora del pick up.",
+    "pickupYes": "Incluye pick up",
+    "pickupNo": "No incluye; el cliente llega a la oficina"
   },
   "schedule": {
     "title": "Horarios",
@@ -529,5 +534,29 @@
     "paidHelp": "Quien recibe el dinero confirma que lo recibió.",
     "rejectedReleased": "Liquidación rechazada: sus reservas volvieron a quedar pendientes.",
     "converted": "total {{amount}} · cambio {{rate}}"
+  },
+  "pickup": {
+    "title": "Pick up",
+    "where": "¿Dónde recogemos al cliente?",
+    "meetingPoint": "Punto de encuentro",
+    "type": {
+      "BRANCH": "Donde siempre (dirección de la sucursal)",
+      "CUSTOM": "En otro lugar",
+      "OWN_WAY": "Llega por su cuenta a la oficina de la operadora"
+    },
+    "branchNoAddress": "Esta sucursal no tiene dirección. Agréguela en la sucursal o escriba otro lugar.",
+    "address": "Dirección del pick up",
+    "addressPlaceholder": "Hotel, dirección o punto de referencia",
+    "notes": "Indicaciones",
+    "notesHint": "Opcional. Ej.: lobby, frente a recepción.",
+    "timeHint": "La operadora confirma la hora del pick up al confirmar la reserva.",
+    "ownWayHint": "El cliente llega por su cuenta a la oficina de la operadora antes de la hora del tour.",
+    "ownWayShort": "Llega por su cuenta",
+    "notOffered": "Este tour no incluye pick up. El cliente llega por su cuenta a: {{address}}.",
+    "timePending": "Hora por confirmar",
+    "time": "Hora del pick up",
+    "timeBefore": "Antes de la salida del tour ({{start}}).",
+    "changeTime": "Cambiar hora de pick up",
+    "confirmText": "Indique a qué hora pasan a recoger al cliente en {{place}}. El tour sale a las {{start}}."
   }
 }

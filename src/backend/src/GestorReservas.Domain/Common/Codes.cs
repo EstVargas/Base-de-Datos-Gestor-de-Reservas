@@ -22,6 +22,15 @@ public static class Codes
         public const string NoShow = "NO_SHOW";
     }
 
+    /// <summary>Dónde se recoge al cliente (bloque 9).</summary>
+    public static class Pickup
+    {
+        public const string Branch = "BRANCH";
+        public const string Custom = "CUSTOM";
+        public const string OwnWay = "OWN_WAY";
+        public static readonly string[] All = [Branch, Custom, OwnWay];
+    }
+
     /// <summary>Quién cobra al cliente (ver PaymentRules).</summary>
     public static class PaymentMode
     {

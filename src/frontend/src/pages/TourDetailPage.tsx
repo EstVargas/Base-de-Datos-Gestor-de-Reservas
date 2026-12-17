@@ -111,6 +111,10 @@ export function TourDetailPage() {
             <dd className="pre">{x.restrictions || '—'}</dd>
             <dt>{t('tour.recommendations')}</dt>
             <dd className="pre">{x.recommendations || '—'}</dd>
+            <dt>{t('pickup.title')}</dt>
+            <dd>{x.offersPickup ? t('tour.pickupYes') : t('tour.pickupNo')}</dd>
+            <dt>{t('tour.meetingPoint')}</dt>
+            <dd>{x.operatorAddress || '—'}</dd>
           </dl>
         </Card>
 

@@ -3,7 +3,8 @@ import { useLocation, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Participant, PaymentMode, Reservation, Tour } from '../api/types';
+import type { Participant, PaymentMode, PickupInput, Reservation, Tour } from '../api/types';
+import { PickupFields } from '../components/forms/PickupFields';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, Card, DataTable, ErrorBanner, Field, Loading, Modal, Notice, PageHeader, StatusBadge } from '../components/ui';
@@ -40,6 +41,9 @@ export function ReservationDetailPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>((location.state as { created?: boolean } | null)?.created ? t('booking.created') : null);
   const [editing, setEditing] = useState(false);
+  // Confirmar con hora de pick up, o cambiar la hora de una reserva ya confirmada.
+  const [timeDialog, setTimeDialog] = useState<'confirm' | 'pickup-time' | null>(null);
+  const [pickupTime, setPickupTime] = useState('');
   const [adjusting, setAdjusting] = useState(false);
 
   const res = useQuery({ queryKey: ['reservation', id], queryFn: () => api.get<Reservation>(`/api/reservations/${id}`) });
@@ -49,13 +53,14 @@ export function ReservationDetailPage() {
     qc.invalidateQueries({ queryKey: ['availability'] });
   };
 
-  const run = async (action: Action, withReason: boolean) => {
-    setBusy(action);
+  const run = async (action: Action | 'pickup-time', withReason: boolean, body?: object) => {
+    setBusy(action === 'pickup-time' ? 'confirm' : action);
     setError(null);
     setNotice(null);
     try {
-      await api.post(`/api/reservations/${id}/${action}`, withReason ? { reason: reason || null } : undefined);
+      await api.post(`/api/reservations/${id}/${action}`, body ?? (withReason ? { reason: reason || null } : undefined));
       setPending(null);
+      setTimeDialog(null);
       setReason('');
       setNotice(t(`reservation.done.${action}`));
       refresh();
@@ -89,11 +94,27 @@ export function ReservationDetailPage() {
                 key={a.action}
                 variant={a.variant}
                 busy={busy === a.action}
-                onClick={() => (a.reason ? setPending(a.action) : run(a.action, false))}
+                onClick={() => {
+                  if (a.reason) setPending(a.action);
+                  else if (a.action === 'confirm' && r.pickup.needsTime) {
+                    setPickupTime(r.pickup.time ?? '');
+                    setTimeDialog('confirm');
+                  } else run(a.action, false);
+                }}
               >
                 {t(`reservation.action.${a.action}`)}
               </Button>
             ))}
+            {r.status === 'CONFIRMED' && r.pickup.needsTime && can(P.reservationConfirm) ? (
+              <Button
+                onClick={() => {
+                  setPickupTime(r.pickup.time ?? '');
+                  setTimeDialog('pickup-time');
+                }}
+              >
+                {t('pickup.changeTime')}
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -114,6 +135,25 @@ export function ReservationDetailPage() {
             </dd>
             <dt>{t('reservation.people')}</dt>
             <dd>{r.numberOfParticipants}</dd>
+            {r.pickup.type ? (
+              <>
+                <dt>{r.pickup.type === 'OWN_WAY' ? t('pickup.meetingPoint') : t('pickup.title')}</dt>
+                <dd>
+                  {r.pickup.type === 'OWN_WAY' ? (
+                    <>
+                      {t('pickup.ownWayShort')}
+                      {r.pickup.address ? <div className="muted small">{r.pickup.address}</div> : null}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{r.pickup.time ?? t('pickup.timePending')}</strong> · {r.pickup.address}
+                      {r.pickup.notes ? <div className="muted small">{r.pickup.notes}</div> : null}
+                      <div className="muted small">{t(`pickup.type.${r.pickup.type}`)}</div>
+                    </>
+                  )}
+                </dd>
+              </>
+            ) : null}
             <dt>{t('reservation.unitPrice')}</dt>
             <dd>{fmt.money(r.unitPrice, r.currencyCode)}</dd>
             <dt>{t('reservation.total')}</dt>
@@ -202,6 +242,34 @@ export function ReservationDetailPage() {
         </Field>
       </Modal>
 
+      <Modal
+        title={timeDialog === 'confirm' ? t('reservation.action.confirm') : t('pickup.changeTime')}
+        open={timeDialog !== null}
+        onClose={() => setTimeDialog(null)}
+        footer={
+          <>
+            <Button onClick={() => setTimeDialog(null)}>{t('common.back')}</Button>
+            <Button
+              variant="primary"
+              busy={busy !== null}
+              disabled={!pickupTime}
+              onClick={() => timeDialog && run(timeDialog, false, { pickupTime })}
+            >
+              {timeDialog === 'confirm' ? t('reservation.action.confirm') : t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <ErrorBanner error={error} />
+        <p>
+          {t('pickup.confirmText', { place: r.pickup.address ?? '', start: r.startTime })}
+          {r.pickup.notes ? <span className="muted"> ({r.pickup.notes})</span> : null}
+        </p>
+        <Field label={t('pickup.time')} hint={t('pickup.timeBefore', { start: r.startTime })}>
+          <input type="time" value={pickupTime} max={r.startTime} onChange={(e) => setPickupTime(e.target.value)} required />
+        </Field>
+      </Modal>
+
       <Modal title={t('payment.adjustTitle')} open={adjusting} onClose={() => setAdjusting(false)}>
         {adjusting ? (
           <AdjustCharge
@@ -239,12 +307,22 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
   const [scheduleId, setScheduleId] = useState(r.tourScheduleId);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(r.payment.paymentMode);
   const [error, setError] = useState<unknown>(null);
+  // Reservas viejas (sin tipo de pick up) se quedan igual si no se toca.
+  const [pickup, setPickup] = useState<PickupInput | null>(
+    r.offersPickup ? { type: r.pickup.type ?? 'BRANCH', address: r.pickup.type === 'CUSTOM' ? r.pickup.address : null, notes: r.pickup.notes } : null,
+  );
+  const [pickupError, setPickupError] = useState<string | null>(null);
   const tour = useQuery({ queryKey: ['tour', r.tourId], queryFn: () => api.get<Tour>(`/api/tours/${r.tourId}`) });
 
   const save = async (participants: Participant[]) => {
     setError(null);
+    if (pickup?.type === 'CUSTOM' && !pickup.address?.trim()) {
+      setPickupError(t('validation.required'));
+      return;
+    }
+    setPickupError(null);
     try {
-      await api.put(`/api/reservations/${r.reservationId}`, { tourScheduleId: scheduleId, tourDate: date, participants, paymentMode });
+      await api.put(`/api/reservations/${r.reservationId}`, { tourScheduleId: scheduleId, tourDate: date, participants, pickup, paymentMode });
       onDone();
     } catch (e) {
       setError(e);
@@ -278,6 +356,9 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
           </select>
         </Field>
       </div>
+      {pickup ? (
+        <PickupFields value={pickup} onChange={setPickup} branchAddress={r.branchAddress} operatorAddress={r.operatorAddress} error={pickupError} />
+      ) : null}
       <ParticipantsForm initial={r.participants} submitLabel={t('common.save')} onSubmit={save} onCancel={onCancel} />
     </div>
   );

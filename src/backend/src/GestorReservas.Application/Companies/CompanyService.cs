@@ -175,7 +175,7 @@ public sealed class CompanyService(IAppDbContext db, ICurrentUser user, Catalogs
         .MaxLength(r.TaxIdentification, "taxIdentification", 50)
         .Email(r.Email, "email")
         .MaxLength(r.Phone, "phone", 50)
-        .MaxLength(r.Address, "address", 500)
+        .Required(r.Address, "address", 500)
         .Country(r.CountryCode, "countryCode")
         .Currency(r.CurrencyCode, "currencyCode")
         .Check(OperationRules.IsValidTimeZone(r.TimeZoneId), "timeZoneId", "Unknown time zone. Use an IANA id, like America/Costa_Rica.")
@@ -186,7 +186,7 @@ public sealed class CompanyService(IAppDbContext db, ICurrentUser user, Catalogs
         .Required(r.Name, "name", 100)
         .Email(r.Email, "email")
         .MaxLength(r.Phone, "phone", 50)
-        .MaxLength(r.Address, "address", 500)
+        .Required(r.Address, "address", 500)
         .Country(r.CountryCode, "countryCode")
         .Check(OperationRules.IsValidTimeZone(r.TimeZoneId), "timeZoneId", "Unknown time zone. Use an IANA id, like America/Costa_Rica.")
         .ThrowIfInvalid();
