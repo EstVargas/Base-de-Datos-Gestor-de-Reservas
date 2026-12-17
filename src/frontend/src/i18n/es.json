@@ -16,7 +16,8 @@
     "account": "Mi cuenta",
     "logout": "Salir",
     "menu": "Menú",
-    "billing": "Facturación"
+    "billing": "Facturación",
+    "accounts": "Cuentas entre aliados"
   },
   "common": {
     "loading": "Cargando…",
@@ -116,7 +117,14 @@
     "duplicate_email": "Ya hay un usuario con ese correo.",
     "duplicate_exception": "Esa fecha ya está cerrada.",
     "has_reservations": "Tiene reservas próximas y no se puede eliminar. Puede bloquearlo o desactivarlo.",
-    "no_availability": "No quedan suficientes cupos para esa fecha. Revise la disponibilidad."
+    "no_availability": "No quedan suficientes cupos para esa fecha. Revise la disponibilidad.",
+    "payment_mode_not_allowed": "Esa forma de pago no está permitida para esta alianza o tour.",
+    "credit_limit_exceeded": "Esta reserva pasa el límite de crédito de la alianza.",
+    "in_settlement": "La reserva está en una liquidación. Rechace la liquidación para poder cambiarla.",
+    "not_final": "Solo las reservas completadas, canceladas o no-show tienen un cobro final.",
+    "nothing_to_settle": "No hay reservas terminadas pendientes de liquidar en ese período.",
+    "period_not_closed": "Una liquidación solo puede incluir tours hasta hoy.",
+    "currency_not_allowed": "Esta alianza no trabaja en la moneda de este tour."
   },
   "status": {
     "ACTIVE": "Activo",
@@ -129,7 +137,10 @@
     "REJECTED": "Rechazada",
     "CANCELLED": "Cancelada",
     "COMPLETED": "Completada",
-    "NO_SHOW": "No se presentó"
+    "NO_SHOW": "No se presentó",
+    "PROPOSED": "Propuesta",
+    "ACCEPTED": "Conciliada",
+    "PAID": "Pagada"
   },
   "role": {
     "SUPER_ADMIN": "Super Admin",
@@ -176,7 +187,34 @@
     "amountPerPerson": "Monto por persona",
     "perPerson": "{{amount}} por persona",
     "startDate": "Inicio",
-    "endDate": "Fin"
+    "endDate": "Fin",
+    "byTour": "Comisión por tour",
+    "byTourTitle": "Comisión por tour",
+    "byTourHelp": "Los tours de esta lista usan su propia comisión. Los demás usan la comisión general de la alianza. Solo aplica a reservas nuevas.",
+    "addTour": "Agregar tour",
+    "credit": "Crédito",
+    "allowCredit": "Permitir ventas a crédito",
+    "creditLimit": "Límite de crédito",
+    "creditLimitHint": "En la moneda de la alianza. Vacío = sin límite.",
+    "creditUpTo": "Hasta {{amount}}",
+    "creditNoLimit": "Sin límite",
+    "noCredit": "No",
+    "settlementPeriod": "Período de liquidación",
+    "period": {
+      "WEEKLY": "Semanal",
+      "BIWEEKLY": "Quincenal",
+      "MONTHLY": "Mensual"
+    },
+    "currencyMode": "Moneda",
+    "currencyModes": {
+      "FIXED": "Moneda fija",
+      "EXCHANGE_RATE": "Dos monedas con tipo de cambio"
+    },
+    "mainCurrency": "Moneda de la alianza",
+    "secondaryCurrency": "Segunda moneda",
+    "exchangeRate": "Tipo de cambio",
+    "exchangeRateHint": "Cuántos {{main}} vale 1 {{secondary}}. Saldos y liquidaciones van en {{main}}.",
+    "currencyLocked": "Solo el Super Admin puede cambiar la moneda."
   },
   "user": {
     "new": "Nuevo usuario",
@@ -402,5 +440,94 @@
     "reservations": "Reservas confirmadas",
     "participants": "Personas",
     "empty": "No hay reservas confirmadas en este año."
+  },
+  "payment": {
+    "title": "Pago",
+    "modeLabel": "Forma de pago",
+    "question": "¿Cómo paga el cliente?",
+    "mode": {
+      "FULL_AT_TOUR": "Paga todo el día del tour",
+      "COMMISSION_PREPAID": "Comisión ya cobrada, paga el balance",
+      "CREDIT": "Crédito: pagó todo al reservante"
+    },
+    "help": {
+      "FULL_AT_TOUR": "La operadora cobra el total y le debe la comisión al reservante.",
+      "COMMISSION_PREPAID": "El reservante ya cobró su comisión; la operadora cobra solo el balance.",
+      "CREDIT": "El reservante cobró todo y le paga a la operadora el total menos su comisión en la liquidación."
+    },
+    "creditNotEnabled": "la alianza no tiene crédito",
+    "creditAvailable": "disponible: {{amount}}",
+    "dueAtTour": "Se cobra el día del tour",
+    "charged": "Monto final cobrado",
+    "penalty": "cargo de {{percent}} %",
+    "finalCommission": "Comisión final",
+    "adjust": "Corregir monto",
+    "adjustTitle": "Corregir monto final",
+    "adjustHelp": "Solo administradores. Use esto si el cobro final fue distinto (por ejemplo, un cargo de cancelación negociado) o para cambiar o quitar la comisión. El monto no puede pasar del total ({{total}}). La otra empresa verá el motivo.",
+    "adjusted": "Monto corregido.",
+    "adjustedBecause": "Corregido: {{reason}}",
+    "commissionMode": "Comisión del reservante",
+    "commissionProportional": "proporcional al monto",
+    "commissionCustom": "Otro monto",
+    "commissionNone": "Sin comisión",
+    "commissionSetByAdmin": "fijada por un administrador"
+  },
+  "policy": {
+    "title": "Política de cancelación",
+    "freeCancellation": "Cancelación sin cargo",
+    "ruleShort": "{{hours}} h o más antes: {{percent}} %",
+    "noShowShort": "No-show: {{percent}} %",
+    "help": "Se copia en cada reserva al reservar. Cambiarla no afecta reservas ya hechas.",
+    "formHelp": "Cada regla dice: si se cancela con estas horas o más de anticipación, se cobra este porcentaje del total. Se aplica la regla con más horas que se cumpla. Sin reglas, cancelar no tiene cargo.",
+    "hoursBefore": "Horas antes (o más)",
+    "penaltyPercent": "Cargo (%)",
+    "addRule": "Agregar regla",
+    "noShowPercent": "Cargo si no se presenta (%)"
+  },
+  "accounts": {
+    "subtitle": "Comisiones y ventas a crédito entre operadoras y reservantes, por fecha del tour. Las dos empresas ven los mismos números.",
+    "allAlliances": "Todas las alianzas",
+    "balances": "Saldos",
+    "balancesHelp": "Solo cuenta reservas terminadas (completadas, no-show y cancelaciones con cargo).",
+    "empty": "No hay movimientos en esas fechas.",
+    "reservations": "Reservas",
+    "operatorOwes": "Operadora debe",
+    "reservantOwes": "Reservante debe",
+    "net": "Neto",
+    "pending": "Pendiente de liquidar",
+    "inProcess": "En liquidación: {{amount}}",
+    "paid": "Ya pagado: {{amount}}",
+    "even": "Sin saldo",
+    "owes": "{{debtor}} le debe {{amount}} a {{creditor}}",
+    "detail": "Detalle",
+    "detailOf": "{{operator}} ↔ {{reservant}} ({{currency}})",
+    "allLines": "Todas",
+    "state": {
+      "pending": "Pendientes",
+      "in_process": "En liquidación",
+      "paid": "Pagadas"
+    },
+    "exportCsv": "Descargar CSV",
+    "noLines": "No hay reservas.",
+    "collectedByReservant": "Cobró reservante",
+    "collectedByOperator": "Cobró operadora",
+    "ofTotal": "de {{total}}",
+    "settlement": "Liquidación",
+    "notSettled": "Sin liquidar",
+    "settlements": "Liquidaciones",
+    "noSettlements": "No hay liquidaciones.",
+    "period": "Período",
+    "propose": "Proponer liquidación",
+    "proposed": "Liquidación propuesta. La otra empresa debe aceptarla.",
+    "proposeHelp": "Incluye todas las reservas terminadas y sin liquidar entre {{operator}} y {{reservant}} en {{currency}}, con fecha del tour en el período.",
+    "suggestedPeriod": "Sugerido: último período {{period}} cerrado.",
+    "accept": "Aceptar (conciliar)",
+    "acceptHelp": "Revise el detalle. Al aceptar, las dos empresas quedan de acuerdo con estos montos.",
+    "reject": "Rechazar",
+    "markPaid": "Marcar como pagada",
+    "reference": "Referencia del pago",
+    "paidHelp": "Quien recibe el dinero confirma que lo recibió.",
+    "rejectedReleased": "Liquidación rechazada: sus reservas volvieron a quedar pendientes.",
+    "converted": "total {{amount}} · cambio {{rate}}"
   }
 }

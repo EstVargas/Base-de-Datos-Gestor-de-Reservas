@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Availability, Branch, Paged, Participant, Reservation, Tour, TourSummary } from '../api/types';
+import type { Availability, BookingTerms, Branch, CancellationPolicy, Paged, Participant, PaymentMode, Reservation, Tour, TourSummary } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader } from '../components/ui';
 import { ParticipantsForm } from '../components/forms/ParticipantsForm';
@@ -69,6 +69,70 @@ function BranchPicker({ value, onChange }: { value: string; onChange: (branchId:
   );
 }
 
+/** Comisión de la reservante para n personas, con el mismo redondeo que la API. */
+export function commissionFor(terms: Pick<BookingTerms, 'commissionType' | 'commissionValue' | 'unitPrice'>, people: number) {
+  const raw = terms.commissionType === 'PERCENTAGE' ? (terms.unitPrice * people * terms.commissionValue) / 100 : terms.commissionValue * people;
+  return Math.round(raw * 100) / 100;
+}
+
+/** Lo que la operadora cobra el día del tour según la modalidad. */
+export function dueAtTour(mode: PaymentMode, total: number, commission: number) {
+  return mode === 'CREDIT' ? 0 : mode === 'COMMISSION_PREPAID' ? total - commission : total;
+}
+
+/** Texto corto de la política de cancelación: "48 h o más: 0 % · 24 h o más: 50 % · No-show: 100 %". */
+export function PolicySummary({ policy }: { policy: CancellationPolicy }) {
+  const { t } = useTranslation();
+  const parts = [...policy.rules]
+    .sort((a, b) => b.minHoursBefore - a.minHoursBefore)
+    .map((r) => t('policy.ruleShort', { hours: r.minHoursBefore, percent: r.penaltyPercent }));
+  parts.push(t('policy.noShowShort', { percent: policy.noShowPenaltyPercent }));
+  return (
+    <span>
+      {policy.rules.length === 0 ? `${t('policy.freeCancellation')} · ` : null}
+      {parts.join(' · ')}
+    </span>
+  );
+}
+
+/** El agente indica quién cobra al cliente: todo el día del tour, solo el balance (comisión ya cobrada) o crédito. */
+function PaymentModePicker({
+  terms,
+  value,
+  onChange,
+}: {
+  terms: BookingTerms;
+  value: PaymentMode;
+  onChange: (m: PaymentMode) => void;
+}) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  return (
+    <fieldset className="payment-modes">
+      <legend>{t('payment.question')}</legend>
+      {(['FULL_AT_TOUR', 'COMMISSION_PREPAID', 'CREDIT'] as PaymentMode[]).map((m) => {
+        const allowed = terms.allowedPaymentModes.includes(m);
+        return (
+          <label key={m} className={`radio-row ${allowed ? '' : 'muted'}`}>
+            <input type="radio" name="paymentMode" value={m} checked={value === m} disabled={!allowed} onChange={() => onChange(m)} />
+            <span>
+              <strong>{t(`payment.mode.${m}`)}</strong>
+              <span className="small muted"> · {t(`payment.help.${m}`)}</span>
+              {m === 'CREDIT' && !terms.creditEnabled ? <span className="small muted"> ({t('payment.creditNotEnabled')})</span> : null}
+              {m === 'CREDIT' && terms.creditEnabled && terms.creditAvailable !== null ? (
+                <span className="small muted">
+                  {' '}
+                  ({t('payment.creditAvailable', { amount: fmt.money(terms.creditAvailable, terms.allianceCurrencyCode) })})
+                </span>
+              ) : null}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
 /** Paso 1: el agente busca un tour publicado. */
 export function BookPage() {
   const { t } = useTranslation();
@@ -121,6 +185,7 @@ export function BookTourPage() {
   const needsBranch = !user?.branchId;
   const [branchId, setBranchId] = useState('');
   const [branchMissing, setBranchMissing] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('FULL_AT_TOUR');
   const days = 14;
 
   const tour = useQuery({ queryKey: ['tour', tourId], queryFn: () => api.get<Tour>(`/api/tours/${tourId}`) });
@@ -129,6 +194,21 @@ export function BookTourPage() {
     queryFn: () => api.get<Availability[]>(`/api/tours/${tourId}/availability`, { from, to: addDays(from, days - 1) }),
     placeholderData: keepPreviousData,
   });
+
+  const terms = useQuery({
+    queryKey: ['booking-terms', slot?.tourScheduleId, slot?.date, needsBranch ? branchId : 'own'],
+    queryFn: () =>
+      api.get<BookingTerms>('/api/reservations/terms', {
+        tourScheduleId: slot!.tourScheduleId,
+        tourDate: slot!.date,
+        branchId: needsBranch ? branchId : undefined,
+      }),
+    enabled: !!slot && (!needsBranch || !!branchId),
+  });
+  // Si la modalidad elegida no está permitida para este horario, se vuelve a la normal.
+  useEffect(() => {
+    if (terms.data && !terms.data.allowedPaymentModes.includes(paymentMode)) setPaymentMode('FULL_AT_TOUR');
+  }, [terms.data, paymentMode]);
 
   const byDate = useMemo(() => {
     const map = new Map<string, Availability[]>();
@@ -149,6 +229,7 @@ export function BookTourPage() {
         tourDate: slot.date,
         branchId: needsBranch ? branchId : null,
         participants,
+        paymentMode,
       });
       qc.invalidateQueries({ queryKey: ['availability', tourId] });
       qc.invalidateQueries({ queryKey: ['reservations'] });
@@ -264,15 +345,35 @@ export function BookTourPage() {
               ) : null}
             </>
           ) : null}
+          {terms.data ? (
+            <>
+              <PaymentModePicker terms={terms.data} value={paymentMode} onChange={setPaymentMode} />
+              <p className="small muted">
+                {t('policy.title')}: <PolicySummary policy={terms.data.cancellationPolicy} />
+              </p>
+            </>
+          ) : (
+            <ErrorBanner error={terms.error} />
+          )}
           <ErrorBanner error={error} />
           <ParticipantsForm
             maxSeats={slot.available}
             submitLabel={t('booking.submit')}
-            summary={(n) => (
-              <>
-                {t('booking.people', { count: n })} · <strong>{fmt.money(n * slot.price, slot.currencyCode)}</strong>
-              </>
-            )}
+            summary={(n) => {
+              const total = n * slot.price;
+              const commission = terms.data ? commissionFor(terms.data, n) : 0;
+              return (
+                <>
+                  {t('booking.people', { count: n })} · <strong>{fmt.money(total, slot.currencyCode)}</strong>
+                  {terms.data && paymentMode !== 'FULL_AT_TOUR' ? (
+                    <>
+                      {' '}
+                      · {t('payment.dueAtTour')}: <strong>{fmt.money(dueAtTour(paymentMode, total, commission), slot.currencyCode)}</strong>
+                    </>
+                  ) : null}
+                </>
+              );
+            }}
             onSubmit={book}
           />
         </Card>

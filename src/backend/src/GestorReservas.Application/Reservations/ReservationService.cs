@@ -1,6 +1,7 @@
 using System.Globalization;
 using GestorReservas.Application.Abstractions;
 using GestorReservas.Application.Common;
+using GestorReservas.Application.Settlements;
 using GestorReservas.Application.Tours;
 using GestorReservas.Domain.Common;
 using GestorReservas.Domain.Entities;
@@ -36,12 +37,12 @@ public sealed class ReservationService(
                 r.ReservationId, Status = r.ReservationStatus!.Code, r.TourDate, r.TourSchedule!.StartTime,
                 r.TourSchedule.TourId, TourName = r.TourSchedule.Tour!.Name,
                 OperatorName = r.Alliance!.OperatorCompany!.CommercialName, ReservantName = r.Alliance.ReservantCompany!.CommercialName,
-                BranchName = r.Branch!.Name, r.NumberOfParticipants, r.PriceSnapshot, r.CurrencyCode, r.CreatedAt,
+                BranchName = r.Branch!.Name, r.NumberOfParticipants, r.PriceSnapshot, r.CurrencyCode, r.CreatedAt, r.PaymentMode,
             }).ToListAsync(ct);
 
         var items = rows.Select(r => new ReservationSummary(r.ReservationId, r.Status, r.TourDate, Time(r.StartTime), r.TourId, r.TourName,
             r.OperatorName, r.ReservantName, r.BranchName, r.NumberOfParticipants, r.PriceSnapshot * r.NumberOfParticipants,
-            r.CurrencyCode, r.CreatedAt)).ToList();
+            r.CurrencyCode, r.CreatedAt, r.PaymentMode)).ToList();
         return new(items, total, page.SafePage, page.SafeSize);
     }
 
@@ -54,6 +55,7 @@ public sealed class ReservationService(
             .Include(x => x.Branch)
             .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour)
             .Include(x => x.Participants)
+            .Include(x => x.Settlement)
             .FirstOrDefaultAsync(x => x.ReservationId == id, ct) ?? throw new NotFoundException("Reservation");
 
         var statusCodes = await db.ReservationStatuses.ToDictionaryAsync(s => s.Id, s => s.Code, ct);
@@ -74,7 +76,47 @@ public sealed class ReservationService(
                 .Select(p => new ParticipantDto(p.ParticipantId, p.FirstName, p.LastName, p.Email, p.Phone, p.Notes)).ToList(),
             history.Select(h => new StatusHistoryDto(
                 h.PreviousStatusId is { } prev ? statusCodes.GetValueOrDefault(prev) : null,
-                statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList());
+                statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList(),
+            PaymentOf(r, status));
+    }
+
+    private ReservationPaymentDto PaymentOf(Reservation r, string status)
+    {
+        var total = r.PriceSnapshot * r.NumberOfParticipants;
+        var row = new LedgerRow(r.ReservationId, r.AllianceId, status, r.PaymentMode, r.TourDate, r.PriceSnapshot, r.NumberOfParticipants,
+            r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride,
+            r.SettlementCurrencyCode, r.ExchangeRateSnapshot);
+        var final = PaymentRules.Settleable.Contains(status) || status == Rejected;
+        var balance = final ? row.Balance : null;
+        var operatorSide = user.IsSuperAdmin || user.CompanyId == r.Alliance!.OperatorCompanyId;
+        return new ReservationPaymentDto(
+            r.PaymentMode, PaymentRules.DueAtTour(r.PaymentMode, total, r.CommissionAmountSnapshot),
+            PolicyInfo(CancellationPolicy.FromJson(r.CancellationPolicySnapshot)),
+            r.PenaltyPercent, final ? row.Charged : null, r.ChargeAdjustmentReason,
+            balance?.Commission, r.CommissionOverride is not null, balance?.OperatorOwes, balance?.ReservantOwes,
+            r.SettlementId, r.Settlement?.Status,
+            operatorSide && PaymentRules.Settleable.Contains(status) && r.SettlementId is null);
+    }
+
+    private static CancellationPolicyInfo PolicyInfo(CancellationPolicy p) =>
+        new(p.NoShowPenaltyPercent, p.Rules.Select(x => new CancellationRuleInfo(x.MinHoursBefore, x.PenaltyPercent)).ToList());
+
+    /// <summary>Condiciones para reservar un horario en una fecha desde una sucursal: comisión, crédito y política de cancelación.</summary>
+    public async Task<BookingTermsDto> TermsAsync(Guid tourScheduleId, DateOnly tourDate, Guid? branchId, CancellationToken ct)
+    {
+        var branch = await ResolveBranchAsync(branchId, ct);
+        var schedule = await db.TourSchedules.Include(s => s.Tour!).ThenInclude(t => t.CancellationRules)
+            .FirstOrDefaultAsync(s => s.TourScheduleId == tourScheduleId, ct) ?? throw new NotFoundException("Schedule");
+        var alliance = await FindAllianceAsync(schedule.Tour!.OperatorCompanyId, branch.CompanyId, tourDate, ct);
+        var commission = await CommissionForAsync(alliance, schedule.TourId, schedule.CurrencyCode, ct);
+        var used = await Ledger.CreditUsedAsync(db, alliance.AllianceId, alliance.CurrencyCode, null, ct);
+        return new BookingTermsDto(
+            alliance.AllianceId, schedule.CurrentPrice, schedule.CurrencyCode,
+            commission.Type, commission.Value, commission.Currency, commission.TourSpecific,
+            AllowedModes(alliance, schedule.CurrencyCode, commission.Currency, commission.Rate), commission.Rate,
+            alliance.CreditEnabled, alliance.CreditLimit, used,
+            alliance.CreditLimit is { } limit ? Math.Max(0, limit - used) : null, alliance.CurrencyCode,
+            PolicyInfo(PolicyOf(schedule.Tour)));
     }
 
     // ---------- Crear ----------
@@ -87,11 +129,18 @@ public sealed class ReservationService(
         var target = await LoadBookableScheduleAsync(req.TourScheduleId, req.TourDate, ct);
         var alliance = await FindAllianceAsync(target.OperatorCompanyId, branch.CompanyId, req.TourDate, ct);
         var count = req.Participants.Count;
+        var commission = await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
+        var commissionAmount = OperationRules.Commission(commission.Type, commission.Value, target.Schedule.CurrentPrice, count);
+        var mode = NormalizeMode(req.PaymentMode) ?? Codes.PaymentMode.FullAtTour;
+        var policy = await db.TourCancellationRules.Where(x => x.TourId == target.Schedule.TourId).ToListAsync(ct);
 
         var id = await uow.InTransactionAsync(async tct =>
         {
             await uow.LockScheduleAsync(target.Schedule.TourScheduleId, tct);
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, null, tct);
+            await uow.LockAllianceAsync(alliance.AllianceId, tct);
+            await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
+                target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
 
             var reservation = new Reservation
             {
@@ -106,10 +155,16 @@ public sealed class ReservationService(
                 // Spec 2.10: precio y comisión se copian al reservar y no cambian después.
                 PriceSnapshot = target.Schedule.CurrentPrice,
                 CurrencyCode = target.Schedule.CurrencyCode,
-                CommissionTypeSnapshot = alliance.CommissionType,
-                CommissionValueSnapshot = alliance.CommissionValue,
-                CommissionAmountSnapshot = OperationRules.Commission(alliance.CommissionType, alliance.CommissionValue, target.Schedule.CurrentPrice, count),
-                CommissionCurrencyCode = alliance.CommissionType == "PERCENTAGE" ? target.Schedule.CurrencyCode : alliance.CurrencyCode,
+                // Comisión del tour en esta alianza si existe; si no, la general de la alianza.
+                CommissionTypeSnapshot = commission.Type,
+                CommissionValueSnapshot = commission.Value,
+                CommissionAmountSnapshot = commissionAmount,
+                CommissionCurrencyCode = commission.Currency,
+                PaymentMode = mode,
+                CancellationPolicySnapshot = PolicyOf(target.Schedule.Tour!, policy).ToJson(),
+                // Se liquida en la moneda de la alianza, con el tipo de cambio de hoy.
+                SettlementCurrencyCode = alliance.CurrencyCode,
+                ExchangeRateSnapshot = commission.Rate,
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
@@ -147,6 +202,9 @@ public sealed class ReservationService(
             await FindAllianceAsync(target.OperatorCompanyId, reservation.Alliance!.ReservantCompanyId, req.TourDate, ct);
 
         var count = req.Participants.Count;
+        var mode = NormalizeMode(req.PaymentMode) ?? reservation.PaymentMode;
+        var newCommission = OperationRules.Commission(
+            reservation.CommissionTypeSnapshot, reservation.CommissionValueSnapshot, reservation.PriceSnapshot, count);
         var bookingChanged = req.TourDate != reservation.TourDate || req.TourScheduleId != reservation.TourScheduleId
             || count != reservation.NumberOfParticipants;
 
@@ -154,12 +212,16 @@ public sealed class ReservationService(
         {
             await uow.LockScheduleAsync(target.Schedule.TourScheduleId, tct);
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, reservation.ReservationId, tct);
+            await uow.LockAllianceAsync(reservation.AllianceId, tct);
+            await EnsurePaymentModeAsync(mode, reservation.Alliance!, reservation.CurrencyCode, reservation.CommissionCurrencyCode,
+                (reservation.SettlementCurrencyCode ?? reservation.CurrencyCode) == reservation.Alliance!.CurrencyCode ? reservation.ExchangeRateSnapshot ?? 1m : null,
+                reservation.PriceSnapshot * count, newCommission, reservation.ReservationId, tct);
 
             reservation.TourScheduleId = req.TourScheduleId;
             reservation.TourDate = req.TourDate;
             reservation.NumberOfParticipants = count;
-            reservation.CommissionAmountSnapshot = OperationRules.Commission(
-                reservation.CommissionTypeSnapshot, reservation.CommissionValueSnapshot, reservation.PriceSnapshot, count);
+            reservation.CommissionAmountSnapshot = newCommission;
+            reservation.PaymentMode = mode;
 
             foreach (var p in reservation.Participants) db.Participants.Remove(p);
             AddParticipants(reservation.ReservationId, req.Participants);
@@ -191,7 +253,10 @@ public sealed class ReservationService(
     {
         RequireReason(req);
         return TransitionAsync(id, Rejected, operatorSide: true, req.Reason, r =>
-            notifications.QueueAsync(r.ReservationId, NotificationEvents.Rejected, ReservantEmail(r), ct), ct);
+        {
+            r.ChargedAmount = 0;
+            return notifications.QueueAsync(r.ReservationId, NotificationEvents.Rejected, ReservantEmail(r), ct);
+        }, ct);
     }
 
     /// <summary>La reservante cancela antes del inicio. El cupo se libera de inmediato (spec 2.9).</summary>
@@ -200,8 +265,12 @@ public sealed class ReservationService(
         RequireReason(req);
         return TransitionAsync(id, Cancelled, operatorSide: false, req.Reason, async r =>
         {
-            if (OperationRules.StartUtc(r.TourDate, r.TourSchedule!.StartTime, r.TimeZoneId) <= clock.UtcNow)
+            var start = OperationRules.StartUtc(r.TourDate, r.TourSchedule!.StartTime, r.TimeZoneId);
+            if (start <= clock.UtcNow)
                 throw new BusinessRuleException("already_started", "The tour already started. The operator marks it as completed or no-show.");
+            // El cargo sale de la política copiada al reservar, según las horas que faltaban al cancelar.
+            r.PenaltyPercent = CancellationPolicy.FromJson(r.CancellationPolicySnapshot).PenaltyFor((start - clock.UtcNow).TotalHours);
+            r.ChargedAmount = PaymentRules.DefaultCharge(Cancelled, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
             r.CancellationDate = clock.UtcNow;
             r.CancellationReason = req.Reason!.Trim();
             await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled, r.Alliance!.OperatorCompany!.Email, ct);
@@ -209,10 +278,47 @@ public sealed class ReservationService(
     }
 
     public Task<ReservationDto> CompleteAsync(Guid id, CancellationToken ct) =>
-        TransitionAsync(id, Completed, operatorSide: true, null, r => EnsureStarted(r), ct);
+        TransitionAsync(id, Completed, operatorSide: true, null, async r =>
+        {
+            await EnsureStarted(r);
+            r.ChargedAmount = r.PriceSnapshot * r.NumberOfParticipants;
+        }, ct);
 
     public Task<ReservationDto> NoShowAsync(Guid id, ReasonRequest req, CancellationToken ct) =>
-        TransitionAsync(id, NoShow, operatorSide: true, req.Reason, r => EnsureStarted(r), ct);
+        TransitionAsync(id, NoShow, operatorSide: true, req.Reason, async r =>
+        {
+            await EnsureStarted(r);
+            r.PenaltyPercent = CancellationPolicy.FromJson(r.CancellationPolicySnapshot).NoShowPenaltyPercent;
+            r.ChargedAmount = PaymentRules.DefaultCharge(NoShow, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
+        }, ct);
+
+    /// <summary>
+    /// Un administrador de la operadora corrige lo que pagó el cliente al final (por ejemplo, un cargo de cancelación
+    /// negociado) y, si quiere, la comisión (por ejemplo, sin comisión). Lo exige commission.update, que tienen el
+    /// administrador de empresa y el Super Admin, no el operador. Solo mientras la reserva no esté en una liquidación;
+    /// queda en la auditoría y la reservante lo ve en la reserva.
+    /// </summary>
+    public async Task<ReservationDto> AdjustChargeAsync(Guid id, ChargeRequest req, CancellationToken ct)
+    {
+        new Validator().Required(req.Reason, "reason", 500).Check(req.Amount >= 0, "amount", "Can't be negative.").ThrowIfInvalid();
+        var r = await LoadAsync(id, ct);
+        EnsureOperatorSide(r);
+        var status = r.ReservationStatus!.Code;
+        if (!PaymentRules.Settleable.Contains(status))
+            throw new BusinessRuleException("not_final", "Only completed, no-show or cancelled reservations have a final charge.");
+        if (r.SettlementId is not null)
+            throw new BusinessRuleException("in_settlement", "This reservation is in a settlement. Reject the settlement first to change it.");
+        var total = r.PriceSnapshot * r.NumberOfParticipants;
+        if (req.Amount > total)
+            throw new ValidationException(new Dictionary<string, string[]> { ["amount"] = [$"Can't be more than the total ({total:0.00})."] });
+        if (req.Commission is { } c && (c < 0 || c > req.Amount))
+            throw new ValidationException(new Dictionary<string, string[]> { ["commission"] = ["Must be between 0 and the amount charged."] });
+        r.ChargedAmount = req.Amount;
+        r.CommissionOverride = req.Commission;
+        r.ChargeAdjustmentReason = req.Reason!.Trim();
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
+    }
 
     private async Task<ReservationDto> TransitionAsync(
         Guid id, string to, bool operatorSide, string? notes, Func<Reservation, Task> apply, CancellationToken ct)
@@ -232,6 +338,72 @@ public sealed class ReservationService(
     }
 
     // ---------- Ayudantes ----------
+
+    private sealed record CommissionTerms(string Type, decimal Value, string Currency, bool TourSpecific, decimal Rate);
+
+    /// <summary>
+    /// La comisión del tour en la alianza si existe; si no, la general. Un monto FIXED está en la moneda de la alianza y
+    /// se pasa a la moneda del tour con el tipo de cambio, así la comisión siempre queda en la moneda del tour.
+    /// </summary>
+    private async Task<CommissionTerms> CommissionForAsync(Alliance alliance, Guid tourId, string tourCurrency, CancellationToken ct)
+    {
+        var rate = RateOrThrow(alliance, tourCurrency);
+        var specific = await db.AllianceTourCommissions.IgnoreQueryFilters([QueryFilters.Tenant])
+            .FirstOrDefaultAsync(c => c.AllianceId == alliance.AllianceId && c.TourId == tourId, ct);
+        var type = specific?.CommissionType ?? alliance.CommissionType;
+        var value = specific?.CommissionValue ?? alliance.CommissionValue;
+        if (type == "FIXED" && rate != 1m) value = Math.Round(value / rate, 2, MidpointRounding.AwayFromZero);
+        return new(type, value, tourCurrency, specific is not null, rate);
+    }
+
+    /// <summary>Moneda de la alianza (decisión 2026-12-10): FIXED solo acepta tours en su moneda; EXCHANGE_RATE también la secundaria.</summary>
+    private static decimal RateOrThrow(Alliance alliance, string tourCurrency) =>
+        PaymentRules.RateFor(alliance.CurrencyMode, alliance.CurrencyCode, alliance.SecondaryCurrencyCode, alliance.ExchangeRate, tourCurrency)
+        ?? throw new BusinessRuleException("currency_not_allowed", alliance.CurrencyMode == Codes.CurrencyMode.Fixed
+            ? $"This alliance works only in {alliance.CurrencyCode} and this tour is priced in {tourCurrency}."
+            : $"This alliance works in {alliance.CurrencyCode} and {alliance.SecondaryCurrencyCode}; this tour is priced in {tourCurrency}.");
+
+    private static CancellationPolicy PolicyOf(Tour tour, IEnumerable<TourCancellationRule>? rules = null) =>
+        new(tour.NoShowPenaltyPercent, (rules ?? tour.CancellationRules)
+            .OrderByDescending(r => r.MinHoursBefore)
+            .Select(r => new CancellationRuleSnapshot(r.MinHoursBefore, r.PenaltyPercent)).ToList());
+
+    private static string? NormalizeMode(string? mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return null;
+        var m = mode.Trim().ToUpperInvariant();
+        return Codes.PaymentMode.All.Contains(m) ? m
+            : throw new ValidationException(new Dictionary<string, string[]> { ["paymentMode"] = ["Use FULL_AT_TOUR, COMMISSION_PREPAID or CREDIT."] });
+    }
+
+    /// <summary>
+    /// Cobrar la comisión aparte o vender a crédito solo tiene sentido si la comisión está en la misma moneda que el tour.
+    /// El crédito además lo debe permitir la alianza, en su moneda, y sin pasar el límite.
+    /// </summary>
+    /// <param name="rate">Tipo de cambio a la moneda de la alianza; null si la reserva no se liquida en ella (reservas viejas).</param>
+    private static IReadOnlyList<string> AllowedModes(Alliance alliance, string tourCurrency, string commissionCurrency, decimal? rate)
+    {
+        var modes = new List<string> { Codes.PaymentMode.FullAtTour };
+        if (tourCurrency != commissionCurrency) return modes;
+        modes.Add(Codes.PaymentMode.CommissionPrepaid);
+        if (alliance.CreditEnabled && rate is not null) modes.Add(Codes.PaymentMode.Credit);
+        return modes;
+    }
+
+    private async Task EnsurePaymentModeAsync(string mode, Alliance alliance, string tourCurrency, string commissionCurrency, decimal? rate,
+        decimal total, decimal commission, Guid? reservationId, CancellationToken ct)
+    {
+        if (!AllowedModes(alliance, tourCurrency, commissionCurrency, rate).Contains(mode))
+            throw new BusinessRuleException("payment_mode_not_allowed", mode == Codes.PaymentMode.Credit
+                ? "This alliance doesn't allow credit for this reservation."
+                : "The commission is in another currency, so the client must pay the full amount at the tour.");
+        if (mode != Codes.PaymentMode.Credit || alliance.CreditLimit is not { } limit) return;
+        var used = await Ledger.CreditUsedAsync(db, alliance.AllianceId, alliance.CurrencyCode, reservationId, ct);
+        var needed = Math.Round(PaymentRules.CreditExposure(total, commission) * (rate ?? 1m), 2, MidpointRounding.AwayFromZero);
+        if (used + needed > limit)
+            throw new BusinessRuleException("credit_limit_exceeded",
+                $"Credit limit exceeded: {used:0.00} of {limit:0.00} {alliance.CurrencyCode} is used and this reservation needs {needed:0.00}.");
+    }
 
     private sealed record BookableSchedule(TourSchedule Schedule, Guid OperatorCompanyId, string TimeZoneId, string? OperatorEmail);
 

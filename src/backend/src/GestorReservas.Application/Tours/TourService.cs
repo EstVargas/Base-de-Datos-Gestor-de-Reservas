@@ -43,6 +43,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Include(t => t.OperatorCompany).Include(t => t.TourStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.ScheduleStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.OperationCalendar)
+            .Include(t => t.CancellationRules)
             .FirstOrDefaultAsync(t => t.TourId == id, ct) ?? throw new NotFoundException("Tour");
 
         var isOwner = user.IsSuperAdmin || user.CompanyId == tour.OperatorCompanyId;
@@ -55,7 +56,48 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Select(ToDto).ToList();
         return new TourDto(tour.TourId, tour.OperatorCompanyId, tour.OperatorCompany!.CommercialName, tour.OperatorCompany.TimeZoneId,
             tour.Code, tour.Name, tour.Description, tour.DurationMinutes, tour.Restrictions, tour.Recommendations,
-            tour.TourStatus!.Code, schedules);
+            tour.TourStatus!.Code, schedules, PolicyOf(tour));
+    }
+
+    public static CancellationPolicyDto PolicyOf(Tour tour) => new(tour.NoShowPenaltyPercent,
+        tour.CancellationRules.OrderByDescending(r => r.MinHoursBefore)
+            .Select(r => new CancellationRuleDto(r.MinHoursBefore, r.PenaltyPercent)).ToList());
+
+    /// <summary>Reemplaza la política de cancelación. Las reservas ya hechas conservan la política con la que se reservaron.</summary>
+    public async Task<TourDto> SetCancellationPolicyAsync(Guid id, CancellationPolicyDto r, CancellationToken ct)
+    {
+        var rules = r.Rules ?? [];
+        var v = new Validator()
+            .Check(r.NoShowPenaltyPercent is >= 0 and <= 100, "noShowPenaltyPercent", "Use a percentage from 0 to 100.")
+            .Check(rules.Count <= 10, "rules", "At most 10 rules.")
+            .Check(rules.Select(x => x.MinHoursBefore).Distinct().Count() == rules.Count, "rules", "Each rule needs a different number of hours.");
+        for (var i = 0; i < rules.Count; i++)
+            v.Check(rules[i].MinHoursBefore is >= 0 and <= 8760, $"rules[{i}].minHoursBefore", "Use 0 to 8760 hours.")
+             .Check(rules[i].PenaltyPercent is >= 0 and <= 100, $"rules[{i}].penaltyPercent", "Use a percentage from 0 to 100.");
+        v.ThrowIfInvalid();
+
+        var tour = await LoadOwnTourAsync(id, ct);
+        tour.NoShowPenaltyPercent = r.NoShowPenaltyPercent;
+        // Las reglas con las mismas horas se actualizan en su lugar, así no choca el índice único (TourId, MinHoursBefore).
+        var existing = await db.TourCancellationRules.Where(x => x.TourId == id).ToListAsync(ct);
+        foreach (var old in existing.Where(o => rules.All(n => n.MinHoursBefore != o.MinHoursBefore)))
+            db.TourCancellationRules.Remove(old);
+        foreach (var rule in rules)
+        {
+            var current = existing.FirstOrDefault(o => o.MinHoursBefore == rule.MinHoursBefore);
+            if (current is not null)
+                current.PenaltyPercent = rule.PenaltyPercent;
+            else
+                db.TourCancellationRules.Add(new TourCancellationRule
+                {
+                    TourCancellationRuleId = Guid.CreateVersion7(),
+                    TourId = id,
+                    MinHoursBefore = rule.MinHoursBefore,
+                    PenaltyPercent = rule.PenaltyPercent,
+                });
+        }
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
     }
 
     public async Task<TourDto> CreateAsync(TourRequest r, CancellationToken ct)

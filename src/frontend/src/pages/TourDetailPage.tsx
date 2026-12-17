@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { CalendarException, Schedule, ScheduleDays, ScheduleInput, Tour } from '../api/types';
+import type { CalendarException, CancellationPolicy, CancellationRule, Schedule, ScheduleDays, ScheduleInput, Tour } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, Card, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, StatusChanger } from '../components/ui';
@@ -16,6 +16,7 @@ import { applyServerErrors } from '../lib/forms';
 import { today, useFormat } from '../lib/format';
 import { currency } from '../lib/validation';
 import { TourForm, formatDuration } from './ToursPage';
+import { PolicySummary } from './BookPage';
 
 export function TourDetailPage() {
   const { id = '' } = useParams();
@@ -27,6 +28,7 @@ export function TourDetailPage() {
   const [editing, setEditing] = useState(false);
   const [scheduleForm, setScheduleForm] = useState<Schedule | 'new' | null>(null);
   const [exceptionsFor, setExceptionsFor] = useState<Schedule | null>(null);
+  const [editingPolicy, setEditingPolicy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const tour = useQuery({ queryKey: ['tour', id], queryFn: () => api.get<Tour>(`/api/tours/${id}`) });
@@ -113,6 +115,16 @@ export function TourDetailPage() {
         </Card>
 
         <Card
+          title={t('policy.title')}
+          actions={isOwner && can(P.tourUpdate) ? <Button onClick={() => setEditingPolicy(true)}>{t('common.edit')}</Button> : null}
+        >
+          <p>
+            <PolicySummary policy={x.cancellationPolicy} />
+          </p>
+          <p className="muted small">{t('policy.help')}</p>
+        </Card>
+
+        <Card
           title={t('schedule.title')}
           actions={isOwner && can(P.scheduleCreate) ? <Button onClick={() => setScheduleForm('new')}>+ {t('schedule.new')}</Button> : null}
         >
@@ -186,6 +198,20 @@ export function TourDetailPage() {
           />
         </Card>
       </div>
+
+      <Modal title={t('policy.title')} open={editingPolicy} onClose={() => setEditingPolicy(false)}>
+        {editingPolicy ? (
+          <PolicyForm
+            tourId={id}
+            initial={x.cancellationPolicy}
+            onDone={() => {
+              setEditingPolicy(false);
+              refresh();
+            }}
+            onCancel={() => setEditingPolicy(false)}
+          />
+        ) : null}
+      </Modal>
 
       <Modal title={t('tour.edit')} open={editing} onClose={() => setEditing(false)}>
         {editing ? (
@@ -410,6 +436,72 @@ function ExceptionsPanel({ schedule }: { schedule: Schedule }) {
           ]}
         />
       )}
+    </div>
+  );
+}
+
+/** Reglas: cancelar con X horas o más de anticipación cobra Y % del total. Las reservas hechas conservan la política de cuando se hicieron. */
+function PolicyForm({ tourId, initial, onDone, onCancel }: { tourId: string; initial: CancellationPolicy; onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [noShow, setNoShow] = useState(String(initial.noShowPenaltyPercent));
+  const [rules, setRules] = useState<{ minHoursBefore: string; penaltyPercent: string }[]>(
+    initial.rules.map((r) => ({ minHoursBefore: String(r.minHoursBefore), penaltyPercent: String(r.penaltyPercent) })),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const update = (i: number, patch: Partial<(typeof rules)[number]>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body: CancellationPolicy = {
+        noShowPenaltyPercent: Number(noShow),
+        rules: rules.map((r): CancellationRule => ({ minHoursBefore: Number(r.minHoursBefore), penaltyPercent: Number(r.penaltyPercent) })),
+      };
+      await api.put(`/api/tours/${tourId}/cancellation-policy`, body);
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="form">
+      <p className="muted">{t('policy.formHelp')}</p>
+      <ErrorBanner error={error} />
+      {rules.map((r, i) => (
+        <div key={i} className="form-grid">
+          <Field label={t('policy.hoursBefore')}>
+            <input type="number" min="0" step="1" value={r.minHoursBefore} onChange={(e) => update(i, { minHoursBefore: e.target.value })} />
+          </Field>
+          <Field label={t('policy.penaltyPercent')}>
+            <input type="number" min="0" max="100" step="0.01" value={r.penaltyPercent} onChange={(e) => update(i, { penaltyPercent: e.target.value })} />
+          </Field>
+          <div className="field">
+            <span className="field-label">&nbsp;</span>
+            <Button variant="ghost" onClick={() => setRules(rules.filter((_, j) => j !== i))}>
+              {t('common.remove')}
+            </Button>
+          </div>
+        </div>
+      ))}
+      <Button variant="ghost" onClick={() => setRules([...rules, { minHoursBefore: '24', penaltyPercent: '50' }])}>
+        + {t('policy.addRule')}
+      </Button>
+      <div className="form-grid">
+        <Field label={t('policy.noShowPercent')}>
+          <input type="number" min="0" max="100" step="0.01" value={noShow} onChange={(e) => setNoShow(e.target.value)} />
+        </Field>
+      </div>
+      <div className="form-actions">
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button variant="primary" busy={busy} onClick={save}>
+          {t('common.save')}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -12,6 +12,8 @@ public static class ReservationEndpoints
         var g = app.MapGroup("/api/reservations").WithTags("Reservations");
         g.MapGet("/", (DateOnly? from, DateOnly? to, string? status, Guid? tourId, int? page, int? pageSize, ReservationService s, CancellationToken ct) =>
             s.ListAsync(from, to, status, tourId, new PageQuery(page ?? 1, pageSize ?? 50), ct)).RequirePermission(Permissions.ReservationView);
+        g.MapGet("/terms", (Guid tourScheduleId, DateOnly tourDate, Guid? branchId, ReservationService s, CancellationToken ct) =>
+            s.TermsAsync(tourScheduleId, tourDate, branchId, ct)).RequirePermission(Permissions.ReservationCreate);
         g.MapGet("/{id:guid}", (Guid id, ReservationService s, CancellationToken ct) =>
             s.GetAsync(id, ct)).RequirePermission(Permissions.ReservationView);
         g.MapPost("/", async (CreateReservationRequest r, ReservationService s, CancellationToken ct) =>
@@ -32,5 +34,7 @@ public static class ReservationEndpoints
             s.CompleteAsync(id, ct)).RequirePermission(Permissions.ReservationComplete);
         g.MapPost("/{id:guid}/no-show", (Guid id, ReasonRequest r, ReservationService s, CancellationToken ct) =>
             s.NoShowAsync(id, r, ct)).RequirePermission(Permissions.ReservationNoshow);
+        g.MapPost("/{id:guid}/charge", (Guid id, ChargeRequest r, ReservationService s, CancellationToken ct) =>
+            s.AdjustChargeAsync(id, r, ct)).RequirePermission(Permissions.CommissionUpdate);
     }
 }

@@ -51,6 +51,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
     public DbSet<FileAttachment> FileAttachments => Set<FileAttachment>();
     public DbSet<ReservationStatusHistory> ReservationStatusHistories => Set<ReservationStatusHistory>();
     public DbSet<PriceHistory> PriceHistories => Set<PriceHistory>();
+    public DbSet<AllianceTourCommission> AllianceTourCommissions => Set<AllianceTourCommission>();
+    public DbSet<TourCancellationRule> TourCancellationRules => Set<TourCancellationRule>();
+    public DbSet<Settlement> Settlements => Set<Settlement>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -110,8 +113,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.OperatorCompany).WithMany().HasForeignKey(x => x.OperatorCompanyId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne(x => x.ReservantCompany).WithMany().HasForeignKey(x => x.ReservantCompanyId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne(x => x.AllianceStatus).WithMany().HasForeignKey(x => x.AllianceStatusId);
+            e.HasMany(x => x.TourCommissions).WithOne(x => x.Alliance).HasForeignKey(x => x.AllianceId);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.OperatorCompanyId == TenantId || x.ReservantCompanyId == TenantId);
+        });
+        b.Entity<AllianceTourCommission>(e =>
+        {
+            e.ToTable("AllianceTourCommission");
+            e.HasKey(x => x.AllianceTourCommissionId);
+            e.HasOne(x => x.Tour).WithMany().HasForeignKey(x => x.TourId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId));
+        });
+        // Una liquidación la ven las dos empresas de su alianza.
+        b.Entity<Settlement>(e =>
+        {
+            e.ToTable("Settlement");
+            e.HasKey(x => x.SettlementId);
+            e.HasOne(x => x.Alliance).WithMany().HasForeignKey(x => x.AllianceId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId));
         });
 
         // ---------- Seguridad ----------
@@ -145,9 +166,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.OperatorCompany).WithMany().HasForeignKey(x => x.OperatorCompanyId);
             e.HasOne(x => x.TourStatus).WithMany().HasForeignKey(x => x.TourStatusId);
             e.HasMany(x => x.Schedules).WithOne(x => x.Tour).HasForeignKey(x => x.TourId);
+            e.HasMany(x => x.CancellationRules).WithOne(x => x.Tour).HasForeignKey(x => x.TourId);
+            e.Property(x => x.NoShowPenaltyPercent).HasPrecision(5, 2);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.OperatorCompanyId == TenantId
                 || Alliances.Any(a => a.OperatorCompanyId == x.OperatorCompanyId && a.ReservantCompanyId == TenantId));
+        });
+        b.Entity<TourCancellationRule>(e =>
+        {
+            e.ToTable("TourCancellationRule");
+            e.HasKey(x => x.TourCancellationRuleId);
+            e.Property(x => x.PenaltyPercent).HasPrecision(5, 2);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Tours.Any(t => t.TourId == x.TourId));
         });
         b.Entity<TourSchedule>(e =>
         {
@@ -183,6 +214,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.TourSchedule).WithMany().HasForeignKey(x => x.TourScheduleId);
             e.HasOne(x => x.ReservationStatus).WithMany().HasForeignKey(x => x.ReservationStatusId);
             e.HasMany(x => x.Participants).WithOne(x => x.Reservation).HasForeignKey(x => x.ReservationId);
+            e.HasOne(x => x.Settlement).WithMany().HasForeignKey(x => x.SettlementId);
+            e.Property(x => x.PenaltyPercent).HasPrecision(5, 2);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId));
         });
