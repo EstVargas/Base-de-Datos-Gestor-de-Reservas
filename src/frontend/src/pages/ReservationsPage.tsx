@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, DataTable, ErrorBanner, Loading, PageHeader, Pager, StatusBadge } from '../components/ui';
 import { useFormat } from '../lib/format';
+import { usePickupText } from '../components/forms/PickupFields';
 
 export const RESERVATION_STATUSES = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'];
 
@@ -17,6 +18,7 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
   const fmt = useFormat();
   const navigate = useNavigate();
   const isReservant = user?.role === 'RESERVANT_AGENT';
+  const pickupText = usePickupText();
   return (
     <DataTable
       rows={rows}
@@ -44,6 +46,7 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
           ),
         },
         { header: t('reservation.people'), cell: (r) => r.numberOfParticipants, className: 'num' },
+        { header: t('pickup.title'), cell: (r) => <span className="small">{pickupText(r.pickup)}</span> },
         { header: t('reservation.total'), cell: (r) => fmt.money(r.totalPrice, r.currencyCode), className: 'num' },
         { header: t('common.status'), cell: (r) => <StatusBadge status={r.status} /> },
       ]}

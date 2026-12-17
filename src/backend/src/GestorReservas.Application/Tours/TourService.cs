@@ -43,6 +43,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Include(t => t.OperatorCompany).Include(t => t.TourStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.ScheduleStatus)
             .Include(t => t.Schedules).ThenInclude(s => s.OperationCalendar)
+            .Include(t => t.Features)
             .FirstOrDefaultAsync(t => t.TourId == id, ct) ?? throw new NotFoundException("Tour");
 
         var isOwner = user.IsSuperAdmin || user.CompanyId == tour.OperatorCompanyId;
@@ -55,8 +56,15 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             .Select(ToDto).ToList();
         return new TourDto(tour.TourId, tour.OperatorCompanyId, tour.OperatorCompany!.CommercialName, tour.OperatorCompany.TimeZoneId,
             tour.Code, tour.Name, tour.Description, tour.DurationMinutes, tour.Restrictions, tour.Recommendations,
-            tour.TourStatus!.Code, schedules);
+            tour.TourStatus!.Code, schedules, Features(tour), OffersPickup(tour), tour.OperatorCompany.Address);
     }
+
+    /// <summary>Las características en el orden de Codes.TourFeature.All.</summary>
+    private static List<TourFeatureDto> Features(Tour tour) => tour.Features
+        .OrderBy(f => Array.IndexOf(Codes.TourFeature.All, f.Code))
+        .Select(f => new TourFeatureDto(f.Code, f.Details)).ToList();
+
+    public static bool OffersPickup(Tour tour) => tour.Features.Any(f => f.Code == Codes.TourFeature.Pickup);
 
     public async Task<TourDto> CreateAsync(TourRequest r, CancellationToken ct)
     {
@@ -77,6 +85,7 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
             TourStatusId = await catalogs.IdAsync<TourStatus>(Codes.Status.Inactive, ct),
         };
         Apply(tour, r);
+        ApplyFeatures(tour, r.Features ?? []);
         db.Tours.Add(tour);
         await db.SaveChangesAsync(ct);
         return await GetAsync(tour.TourId, ct);
@@ -88,6 +97,11 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         var tour = await LoadOwnTourAsync(id, ct);
         await EnsureUniqueCodeAsync(tour.OperatorCompanyId, r.Code.Trim(), id, ct);
         Apply(tour, r);
+        if (r.Features is not null)
+        {
+            await db.TourFeatures.Where(f => f.TourId == id).LoadAsync(ct);
+            ApplyFeatures(tour, r.Features);
+        }
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
@@ -351,6 +365,27 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         t.Recommendations = r.Recommendations?.Trim();
     }
 
+    /// <summary>
+    /// Deja el tour con exactamente estas características: actualiza las que siguen, borra las que ya no están y agrega las nuevas.
+    /// Así el índice único (TourId, Code) nunca choca con una fila borrada en el mismo guardado.
+    /// </summary>
+    private void ApplyFeatures(Tour tour, IReadOnlyList<TourFeatureRequest> requested)
+    {
+        var wanted = requested.ToDictionary(f => f.Code.Trim().ToUpperInvariant(), f => string.IsNullOrWhiteSpace(f.Details) ? null : f.Details.Trim());
+        foreach (var existing in tour.Features.Where(f => f.DeletedAt is null).ToList())
+        {
+            if (wanted.Remove(existing.Code, out var details))
+                existing.Details = details;
+            else
+            {
+                tour.Features.Remove(existing);
+                db.TourFeatures.Remove(existing);
+            }
+        }
+        foreach (var (code, details) in wanted)
+            tour.Features.Add(new TourFeature { TourFeatureId = Guid.CreateVersion7(), TourId = tour.TourId, Code = code, Details = details });
+    }
+
     private static void ApplyDays(OperationCalendar c, ScheduleDays d)
     {
         c.Monday = d.Monday; c.Tuesday = d.Tuesday; c.Wednesday = d.Wednesday; c.Thursday = d.Thursday;
@@ -375,6 +410,12 @@ public sealed class TourService(IAppDbContext db, ICurrentUser user, Catalogs ca
         .Check(r.DurationMinutes > 0, "durationMinutes", "Must be more than 0.")
         .MaxLength(r.Restrictions, "restrictions", 1000)
         .MaxLength(r.Recommendations, "recommendations", 1000)
+        .Check(r.Features is null || r.Features.All(f => Codes.TourFeature.All.Contains(f.Code?.Trim().ToUpperInvariant())),
+            "features", "Unknown feature. Use one of: " + string.Join(", ", Codes.TourFeature.All) + ".")
+        .Check(r.Features is null || r.Features.Select(f => f.Code?.Trim().ToUpperInvariant()).Distinct().Count() == r.Features.Count,
+            "features", "Each feature can be listed only once.")
+        .Check(r.Features is null || r.Features.All(f => f.Details is null || f.Details.Length <= 500),
+            "features", "Details: at most 500 characters.")
         .ThrowIfInvalid();
 
     private static TimeOnly ValidateSchedule(ScheduleRequest r)

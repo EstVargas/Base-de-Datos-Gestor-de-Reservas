@@ -17,6 +17,18 @@ public class Tour : SoftDeletableEntity
     public Company? OperatorCompany { get; set; }
     public TourStatus? TourStatus { get; set; }
     public ICollection<TourSchedule> Schedules { get; set; } = [];
+    public ICollection<TourFeature> Features { get; set; } = [];
+}
+
+/// <summary>Algo que incluye el tour: pick up, transporte, alimentación, equipo... (bloque 9).</summary>
+public class TourFeature : SoftDeletableEntity
+{
+    public Guid TourFeatureId { get; set; }
+    public Guid TourId { get; set; }
+    public string Code { get; set; } = "";
+    public string? Details { get; set; }
+
+    public Tour? Tour { get; set; }
 }
 
 public class TourSchedule : SoftDeletableEntity
@@ -82,6 +94,13 @@ public class Reservation : SoftDeletableEntity
     public DateTime? ConfirmationDate { get; set; }
     public DateTime? CancellationDate { get; set; }
     public string? CancellationReason { get; set; }
+    /// <summary>BRANCH, CUSTOM u OWN_WAY (Codes.Pickup). NULL en reservas anteriores al bloque 9.</summary>
+    public string? PickupType { get; set; }
+    /// <summary>Copia de la dirección al reservar.</summary>
+    public string? PickupAddress { get; set; }
+    public string? PickupNotes { get; set; }
+    /// <summary>Hora local del pick up, la pone la operadora al confirmar.</summary>
+    public TimeOnly? PickupTime { get; set; }
 
     public Alliance? Alliance { get; set; }
     public Branch? Branch { get; set; }

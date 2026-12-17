@@ -7,7 +7,8 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { api } from '../api/client';
-import type { CompanyOption, Paged, Tour, TourInput, TourSummary } from '../api/types';
+import type { CompanyOption, Paged, Tour, TourFeature, TourInput, TourSummary } from '../api/types';
+import { TourFeaturesEditor } from '../components/forms/TourFeatures';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, Pager, StatusBadge } from '../components/ui';
@@ -111,6 +112,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
   const { t } = useTranslation();
   const { isSuperAdmin } = useAuth();
   const [error, setError] = useState<unknown>(null);
+  const [features, setFeatures] = useState<TourFeature[]>(initial?.features ?? []);
   const operators = useQuery({
     queryKey: ['directory', 'OPERATOR'],
     queryFn: () => api.get<CompanyOption[]>('/api/companies/directory', { type: 'OPERATOR' }),
@@ -150,6 +152,7 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
       durationMinutes: v.durationMinutes,
       restrictions: v.restrictions || null,
       recommendations: v.recommendations || null,
+      features,
     };
     try {
       onSaved(initial ? await api.put<Tour>(`/api/tours/${initial.tourId}`, body) : await api.post<Tour>('/api/tours', body));
@@ -192,6 +195,10 @@ export function TourForm({ initial, onSaved, onCancel }: { initial?: Tour; onSav
         <Field label={t('tour.recommendations')} error={e.recommendations?.message} wide>
           <textarea rows={2} {...register('recommendations')} />
         </Field>
+        <div className="field field-wide">
+          <span className="field-label">{t('feature.title')}</span>
+          <TourFeaturesEditor value={features} onChange={setFeatures} />
+        </div>
       </div>
       <div className="form-actions">
         <Button onClick={onCancel}>{t('common.cancel')}</Button>

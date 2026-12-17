@@ -228,7 +228,8 @@
     "minutes_other": "{{count}} minutes",
     "hoursMinutes": "{{h}} h {{m}} min",
     "confirmDelete": "Delete the tour {{name}}? Only possible if it has no upcoming reservations.",
-    "notPublishedHelp": "This tour isn't published, so agencies can't see it. Once it has at least one schedule, change its status to Active."
+    "notPublishedHelp": "This tour isn't published, so agencies can't see it. Once it has at least one schedule, change its status to Active.",
+    "meetingPoint": "Meeting point"
   },
   "schedule": {
     "title": "Schedules",
@@ -402,5 +403,56 @@
     "reservations": "Confirmed reservations",
     "participants": "People",
     "empty": "No confirmed reservations this year."
+  },
+  "feature": {
+    "title": "What's included",
+    "includes": "Includes",
+    "none": "Nothing listed",
+    "detailsFor": "{{name}} details",
+    "pickupHint": "If you tick Hotel pick-up, bookings ask where to pick up the customer and you confirm the pick-up time.",
+    "PICKUP": "Hotel pick-up",
+    "TRANSPORT": "Transport",
+    "FOOD": "Food",
+    "DRINKS": "Drinks",
+    "EQUIPMENT": "Equipment",
+    "GUIDE": "Guide",
+    "ENTRANCE_FEES": "Entrance fees",
+    "INSURANCE": "Insurance",
+    "PHOTOS": "Photos",
+    "placeholder": {
+      "PICKUP": "E.g. hotels in Tamarindo and Flamingo",
+      "TRANSPORT": "E.g. air-conditioned van",
+      "FOOD": "E.g. local lunch",
+      "DRINKS": "E.g. water and soft drinks",
+      "EQUIPMENT": "E.g. helmet, vest and harness",
+      "GUIDE": "E.g. bilingual guide",
+      "ENTRANCE_FEES": "E.g. national park entrance",
+      "INSURANCE": "E.g. accident insurance",
+      "PHOTOS": "E.g. digital photos of the tour"
+    }
+  },
+  "pickup": {
+    "title": "Pick-up",
+    "where": "Where do we pick up the customer?",
+    "meetingPoint": "Meeting point",
+    "type": {
+      "BRANCH": "The usual place (branch address)",
+      "CUSTOM": "Somewhere else",
+      "OWN_WAY": "Goes to the operator's office on their own"
+    },
+    "branchNoAddress": "This branch has no address. Add it to the branch or write another place.",
+    "address": "Pick-up address",
+    "addressPlaceholder": "Hotel, address or landmark",
+    "notes": "Directions",
+    "notesHint": "Optional. E.g. lobby, by the front desk.",
+    "timeHint": "The operator sets the pick-up time when confirming the reservation.",
+    "ownWayHint": "The customer goes to the operator's office on their own before the tour starts.",
+    "ownWayShort": "Goes on their own",
+    "notOffered": "This tour doesn't include pick-up. The customer goes on their own to: {{address}}.",
+    "timePending": "Time to be confirmed",
+    "time": "Pick-up time",
+    "timeBefore": "Before the tour leaves ({{start}}).",
+    "changeTime": "Change pick-up time",
+    "confirmText": "Set the time you'll pick up the customer at {{place}}. The tour leaves at {{start}}."
   }
 }

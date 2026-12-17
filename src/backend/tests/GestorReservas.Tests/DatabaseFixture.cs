@@ -110,10 +110,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
         async Task<Guid> Company(string code, string type) =>
             (await PostAsync<CompanyDto>(sa, "/api/companies", new CompanyRequest(code, code + " S.A.", code, type, null,
-                code.ToLower() + "@test.local", null, null, "CR", "USD", "America/Costa_Rica"))).CompanyId;
+                code.ToLower() + "@test.local", null, "Oficina " + code + ", San José", "CR", "USD", "America/Costa_Rica"))).CompanyId;
         async Task<Guid> Branch(Guid companyId, string code) =>
             (await PostAsync<BranchDto>(sa, $"/api/companies/{companyId}/branches", new BranchRequest(code, "Sucursal " + code,
-                code.ToLower() + "@test.local", null, null, "CR", "America/Costa_Rica"))).BranchId;
+                code.ToLower() + "@test.local", null, "Hotel " + code + ", Tamarindo", "CR", "America/Costa_Rica"))).BranchId;
         async Task<Guid> NewUser(string email, string role, Guid? company, Guid? branch) =>
             (await PostAsync<UserDto>(sa, "/api/users", new CreateUserRequest(company, branch, role, "Test", role, email, null, Password))).UserId;
 

@@ -2,6 +2,7 @@ using GestorReservas.Api.Infrastructure;
 using GestorReservas.Application.Common;
 using GestorReservas.Application.Reservations;
 using GestorReservas.Domain.Common;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GestorReservas.Api.Endpoints;
 
@@ -22,8 +23,11 @@ public static class ReservationEndpoints
         g.MapPut("/{id:guid}", (Guid id, UpdateReservationRequest r, ReservationService s, CancellationToken ct) =>
             s.UpdateAsync(id, r, ct)).RequirePermission(Permissions.ReservationUpdate);
 
-        g.MapPost("/{id:guid}/confirm", (Guid id, ReservationService s, CancellationToken ct) =>
-            s.ConfirmAsync(id, ct)).RequirePermission(Permissions.ReservationConfirm);
+        // El cuerpo es opcional: { "pickupTime": "07:15" } cuando hay que recoger al cliente.
+        g.MapPost("/{id:guid}/confirm", (Guid id, [FromBody] ConfirmRequest? r, ReservationService s, CancellationToken ct) =>
+            s.ConfirmAsync(id, r, ct)).RequirePermission(Permissions.ReservationConfirm);
+        g.MapPost("/{id:guid}/pickup-time", (Guid id, PickupTimeRequest r, ReservationService s, CancellationToken ct) =>
+            s.SetPickupTimeAsync(id, r, ct)).RequirePermission(Permissions.ReservationConfirm);
         g.MapPost("/{id:guid}/reject", (Guid id, ReasonRequest r, ReservationService s, CancellationToken ct) =>
             s.RejectAsync(id, r, ct)).RequirePermission(Permissions.ReservationReject);
         g.MapPost("/{id:guid}/cancel", (Guid id, ReasonRequest r, ReservationService s, CancellationToken ct) =>

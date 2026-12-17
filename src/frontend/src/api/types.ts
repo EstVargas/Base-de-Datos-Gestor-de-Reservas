@@ -176,12 +176,24 @@ export interface TourSummary {
   status: string;
 }
 
+/** Lo que incluye un tour. PICKUP activa el pick up al reservar. */
+export const TOUR_FEATURES = ['PICKUP', 'TRANSPORT', 'FOOD', 'DRINKS', 'EQUIPMENT', 'GUIDE', 'ENTRANCE_FEES', 'INSURANCE', 'PHOTOS'] as const;
+export type TourFeatureCode = (typeof TOUR_FEATURES)[number];
+
+export interface TourFeature {
+  code: TourFeatureCode;
+  details: string | null;
+}
+
 export interface Tour extends TourSummary {
   timeZoneId: string;
   description: string | null;
   restrictions: string | null;
   recommendations: string | null;
   schedules: Schedule[];
+  features: TourFeature[];
+  offersPickup: boolean;
+  operatorAddress: string | null;
 }
 
 export interface TourInput {
@@ -192,6 +204,7 @@ export interface TourInput {
   durationMinutes: number;
   restrictions: string | null;
   recommendations: string | null;
+  features: TourFeature[];
 }
 
 export interface CalendarException {
@@ -245,6 +258,25 @@ export interface ReservationSummary {
   totalPrice: number;
   currencyCode: string;
   createdAt: string;
+  pickup: Pickup;
+}
+
+/** BRANCH: la dirección de la sucursal ("donde siempre"). CUSTOM: otra dirección. OWN_WAY: llega por su cuenta a la oficina. */
+export type PickupType = 'BRANCH' | 'CUSTOM' | 'OWN_WAY';
+
+export interface PickupInput {
+  type: PickupType;
+  address: string | null;
+  notes: string | null;
+}
+
+/** type es null en reservas anteriores al pick up. Con OWN_WAY, address es la oficina de la operadora. */
+export interface Pickup {
+  type: PickupType | null;
+  address: string | null;
+  notes: string | null;
+  time: string | null;
+  needsTime: boolean;
 }
 
 export interface Reservation {
@@ -278,6 +310,10 @@ export interface Reservation {
   canModify: boolean;
   participants: Participant[];
   history: StatusHistory[];
+  pickup: Pickup;
+  offersPickup: boolean;
+  operatorAddress: string | null;
+  branchAddress: string | null;
 }
 
 export interface Role {
