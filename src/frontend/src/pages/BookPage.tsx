@@ -3,7 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
-import type { Availability, BookingTerms, Branch, CancellationPolicy, Paged, Participant, PaymentMode, PickupInput, Reservation, Tour, TourSummary } from '../api/types';
+import type {
+  Availability,
+  BookingParties,
+  BookingTerms,
+  Branch,
+  CancellationPolicy,
+  Paged,
+  Participant,
+  PaymentMode,
+  PickupInput,
+  Reservation,
+  Tour,
+  TourSummary,
+} from '../api/types';
 import { PickupFields } from '../components/forms/PickupFields';
 import { TourInclusionList } from '../components/forms/Inclusions';
 import { useAuth } from '../auth/AuthContext';
@@ -71,6 +84,88 @@ function BranchPicker({ value, onChange }: { value: string; onChange: (branchId:
   );
 }
 
+/**
+ * La operadora elige para quién es la reserva: directa (walk-in, sin comisión) o a nombre de una empresa aliada, con las
+ * condiciones de su alianza. Lo que se envía es la sucursal: la propia o la de la empresa aliada.
+ */
+function PartyPicker({
+  parties,
+  partnerId,
+  onPartner,
+  branchId,
+  onBranch,
+}: {
+  parties: BookingParties;
+  /** '' = reserva directa. */
+  partnerId: string | null;
+  onPartner: (companyId: string | null) => void;
+  branchId: string;
+  onBranch: (branchId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const direct = partnerId === '';
+  const branches = direct ? parties.ownBranches : (parties.partners.find((p) => p.companyId === partnerId)?.branches ?? []);
+  const preferred =
+    branches.length === 1 ? branches[0].branchId : direct ? (branches.find((b) => b.branchId === user?.branchId)?.branchId ?? '') : '';
+
+  useEffect(() => {
+    if (!branchId && preferred) onBranch(preferred);
+  }, [branchId, preferred, onBranch]);
+
+  return (
+    <fieldset className="payment-modes">
+      <legend>{t('booking.forWhom')}</legend>
+      <label className="radio-row">
+        <input type="radio" name="party" checked={direct} onChange={() => onPartner('')} />
+        <span>
+          <strong>{t('booking.direct')}</strong>
+          <span className="small muted"> · {t('booking.directHelp')}</span>
+        </span>
+      </label>
+      <label className={`radio-row ${parties.partners.length ? '' : 'muted'}`}>
+        <input
+          type="radio"
+          name="party"
+          checked={!direct}
+          disabled={!parties.partners.length}
+          onChange={() => onPartner(parties.partners.length === 1 ? parties.partners[0].companyId : null)}
+        />
+        <span>
+          <strong>{t('booking.forPartner')}</strong>
+          <span className="small muted"> · {t(parties.partners.length ? 'booking.forPartnerHelp' : 'booking.noPartners')}</span>
+        </span>
+      </label>
+      {!direct || branches.length !== 1 ? (
+        <div className="form-grid">
+          {!direct ? (
+            <Field label={t('booking.company')}>
+              <select value={partnerId ?? ''} onChange={(e) => onPartner(e.target.value || null)}>
+                <option value="">{t('common.choose')}</option>
+                {parties.partners.map((p) => (
+                  <option key={p.companyId} value={p.companyId}>
+                    {p.companyName}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          <Field label={t('booking.branch')} hint={partnerId !== null && branches.length === 0 ? t('booking.noBranches') : undefined}>
+            <select value={branchId} onChange={(e) => onBranch(e.target.value)} disabled={!branches.length}>
+              <option value="">{t('common.choose')}</option>
+              {branches.map((b) => (
+                <option key={b.branchId} value={b.branchId}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
 /** Comisión de la reservante para n personas, con el mismo redondeo que la API. */
 export function commissionFor(terms: Pick<BookingTerms, 'commissionType' | 'commissionValue' | 'unitPrice'>, people: number) {
   const raw = terms.commissionType === 'PERCENTAGE' ? (terms.unitPrice * people * terms.commissionValue) / 100 : terms.commissionValue * people;
@@ -98,15 +193,7 @@ export function PolicySummary({ policy }: { policy: CancellationPolicy }) {
 }
 
 /** El agente indica quién cobra al cliente: todo el día del tour, solo el balance (comisión ya cobrada) o crédito. */
-function PaymentModePicker({
-  terms,
-  value,
-  onChange,
-}: {
-  terms: BookingTerms;
-  value: PaymentMode;
-  onChange: (m: PaymentMode) => void;
-}) {
+function PaymentModePicker({ terms, value, onChange }: { terms: BookingTerms; value: PaymentMode; onChange: (m: PaymentMode) => void }) {
   const { t } = useTranslation();
   const fmt = useFormat();
   return (
@@ -184,7 +271,13 @@ export function BookTourPage() {
   const [slot, setSlot] = useState<Availability | null>(null);
   const [error, setError] = useState<unknown>(null);
   const { user } = useAuth();
-  const needsBranch = !user?.branchId;
+  // La operadora reserva directo o para una empresa aliada; la reserva queda confirmada, así que aquí pone la hora de pick up.
+  const isOperator = user?.companyType === 'OPERATOR';
+  const needsBranch = isOperator || !user?.branchId;
+  const [partnerId, setPartnerId] = useState<string | null>('');
+  const direct = isOperator && partnerId === '';
+  const [pickupTime, setPickupTime] = useState('');
+  const [pickupTimeMissing, setPickupTimeMissing] = useState(false);
   const [branchId, setBranchId] = useState('');
   const [branchMissing, setBranchMissing] = useState(false);
   const [pickup, setPickup] = useState<PickupInput>({ type: 'BRANCH', address: null, notes: null });
@@ -200,10 +293,15 @@ export function BookTourPage() {
     queryFn: () => api.get<Branch>(`/api/branches/${pickupBranchId}`),
     enabled: !!pickupBranchId && !!tour.data?.offersPickup,
   });
+  const parties = useQuery({
+    queryKey: ['booking-parties', slot?.date],
+    queryFn: () => api.get<BookingParties>('/api/reservations/booking-parties', { tourDate: slot!.date }),
+    enabled: isOperator && !!slot,
+  });
   const branchAddress = branch.isSuccess ? branch.data.address : undefined;
   useEffect(() => {
-    if (branchAddress === null && pickup.type === 'BRANCH') setPickup((p) => ({ ...p, type: 'CUSTOM' }));
-  }, [branchAddress, pickup.type]);
+    if ((direct || branchAddress === null) && pickup.type === 'BRANCH') setPickup((p) => ({ ...p, type: 'CUSTOM' }));
+  }, [branchAddress, direct, pickup.type]);
   const availability = useQuery({
     queryKey: ['availability', tourId, from],
     queryFn: () => api.get<Availability[]>(`/api/tours/${tourId}/availability`, { from, to: addDays(from, days - 1) }),
@@ -244,6 +342,11 @@ export function BookTourPage() {
       return;
     }
     setPickupError(null);
+    const needsTime = isOperator && offersPickup && pickup.type !== 'OWN_WAY';
+    if (needsTime && !pickupTime) {
+      setPickupTimeMissing(true);
+      return;
+    }
     try {
       const r = await api.post<Reservation>('/api/reservations', {
         tourScheduleId: slot.tourScheduleId,
@@ -252,10 +355,11 @@ export function BookTourPage() {
         participants,
         pickup: offersPickup ? pickup : { type: 'OWN_WAY', address: null, notes: null },
         paymentMode,
+        pickupTime: needsTime ? pickupTime : null,
       });
       qc.invalidateQueries({ queryKey: ['availability', tourId] });
       qc.invalidateQueries({ queryKey: ['reservations'] });
-      navigate(`/reservations/${r.reservationId}`, { state: { created: true } });
+      navigate(`/reservations/${r.reservationId}`, { state: { created: true, confirmed: r.status === 'CONFIRMED' } });
     } catch (e) {
       setError(e);
       qc.invalidateQueries({ queryKey: ['availability', tourId] });
@@ -302,10 +406,20 @@ export function BookTourPage() {
       {!slot ? (
         <Card title={t('booking.step2')}>
           <div className="date-nav">
-            <Button variant="ghost" disabled={from <= today()} onClick={() => setFrom(addDays(from, -days) < today() ? today() : addDays(from, -days))}>
+            <Button
+              variant="ghost"
+              disabled={from <= today()}
+              onClick={() => setFrom(addDays(from, -days) < today() ? today() : addDays(from, -days))}
+            >
               ‹ {t('common.previous')}
             </Button>
-            <input type="date" value={from} min={today()} onChange={(e) => e.target.value && setFrom(e.target.value)} aria-label={t('booking.fromDate')} />
+            <input
+              type="date"
+              value={from}
+              min={today()}
+              onChange={(e) => e.target.value && setFrom(e.target.value)}
+              aria-label={t('booking.fromDate')}
+            />
             <Button variant="ghost" onClick={() => setFrom(addDays(from, days))}>
               {t('common.next')} ›
             </Button>
@@ -347,7 +461,15 @@ export function BookTourPage() {
         <Card
           title={t('booking.step3')}
           actions={
-            <Button variant="ghost" onClick={() => setSlot(null)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSlot(null);
+                // Las empresas con alianza vigente dependen de la fecha.
+                setPartnerId('');
+                setBranchId('');
+              }}
+            >
               {t('booking.changeDate')}
             </Button>
           }
@@ -358,13 +480,32 @@ export function BookTourPage() {
           </div>
           {needsBranch ? (
             <>
-              <BranchPicker
-                value={branchId}
-                onChange={(id) => {
-                  setBranchId(id);
-                  if (id) setBranchMissing(false);
-                }}
-              />
+              {!isOperator ? (
+                <BranchPicker
+                  value={branchId}
+                  onChange={(id) => {
+                    setBranchId(id);
+                    if (id) setBranchMissing(false);
+                  }}
+                />
+              ) : parties.data ? (
+                <PartyPicker
+                  parties={parties.data}
+                  partnerId={partnerId}
+                  onPartner={(id) => {
+                    setPartnerId(id);
+                    setBranchId('');
+                    setBranchMissing(false);
+                  }}
+                  branchId={branchId}
+                  onBranch={(id) => {
+                    setBranchId(id);
+                    if (id) setBranchMissing(false);
+                  }}
+                />
+              ) : (
+                <ErrorBanner error={parties.error} />
+              )}
               {branchMissing ? (
                 <p className="field-error" role="alert">
                   {t('booking.pickBranch')}
@@ -373,13 +514,45 @@ export function BookTourPage() {
             </>
           ) : null}
           {x.offersPickup ? (
-            <PickupFields value={pickup} onChange={setPickup} branchAddress={branchAddress} operatorAddress={x.operatorAddress} error={pickupError} />
+            <>
+              <PickupFields
+                value={pickup}
+                onChange={setPickup}
+                branchAddress={branchAddress}
+                operatorAddress={x.operatorAddress}
+                error={pickupError}
+                direct={direct}
+                confirming={isOperator}
+              />
+              {isOperator && pickup.type !== 'OWN_WAY' ? (
+                <Field
+                  label={t('pickup.time')}
+                  hint={t('pickup.timeBefore', { start: slot.startTime })}
+                  error={pickupTimeMissing ? t('validation.required') : undefined}
+                >
+                  <input
+                    type="time"
+                    step={300}
+                    value={pickupTime}
+                    max={slot.startTime}
+                    onChange={(e) => {
+                      setPickupTime(e.target.value);
+                      setPickupTimeMissing(false);
+                    }}
+                  />
+                </Field>
+              ) : null}
+            </>
           ) : (
             <div className="alert alert-info">{t('pickup.notOffered', { address: x.operatorAddress || x.operatorName })}</div>
           )}
           {terms.data ? (
             <>
-              <PaymentModePicker terms={terms.data} value={paymentMode} onChange={setPaymentMode} />
+              {direct ? (
+                <p className="small muted">{t('payment.help.DIRECT')}</p>
+              ) : (
+                <PaymentModePicker terms={terms.data} value={paymentMode} onChange={setPaymentMode} />
+              )}
               <p className="small muted">
                 {t('policy.title')}: <PolicySummary policy={terms.data.cancellationPolicy} />
               </p>
@@ -390,7 +563,7 @@ export function BookTourPage() {
           <ErrorBanner error={error} />
           <ParticipantsForm
             maxSeats={slot.available}
-            submitLabel={t('booking.submit')}
+            submitLabel={t(isOperator ? 'booking.submitOperator' : 'booking.submit')}
             summary={(n) => {
               const total = n * slot.price;
               const commission = terms.data ? commissionFor(terms.data, n) : 0;

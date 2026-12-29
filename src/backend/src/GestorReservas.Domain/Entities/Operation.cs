@@ -104,7 +104,8 @@ public class OperationCalendarException : SoftDeletableEntity
 public class Reservation : SoftDeletableEntity
 {
     public Guid ReservationId { get; set; }
-    public Guid AllianceId { get; set; }
+    /// <summary>Null = reserva directa de la operadora (bloque 11): sin reservante ni comisión, y Branch es de la operadora.</summary>
+    public Guid? AllianceId { get; set; }
     public Guid BranchId { get; set; }
     public Guid TourScheduleId { get; set; }
     public DateOnly TourDate { get; set; }

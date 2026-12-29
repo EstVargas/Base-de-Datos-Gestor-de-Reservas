@@ -100,6 +100,7 @@
     "modification_window_closed": "Ya no se puede modificar: faltan menos de 48 horas para el tour.",
     "no_active_alliance": "Su empresa no tiene una alianza activa con esta operadora para esa fecha.",
     "not_a_reservant": "La empresa elegida no es reservante.",
+    "pickup_branch_not_allowed": "En una reserva directa no hay sucursal aliada: escriba la dirección del pick up.",
     "not_an_operator": "La empresa elegida no es operadora.",
     "not_editable": "Esta reserva ya no se puede editar.",
     "not_operating": "Ese horario no opera en la fecha elegida.",
@@ -370,7 +371,15 @@
     "company": "Empresa reservante",
     "branch": "Sucursal que reserva",
     "noBranches": "Esta empresa no tiene sucursales activas.",
-    "pickBranch": "Elija la sucursal desde la que se hace la reserva."
+    "pickBranch": "Elija la sucursal desde la que se hace la reserva.",
+    "forWhom": "¿Para quién es la reserva?",
+    "direct": "Reserva directa",
+    "directHelp": "Walk-in o cliente propio. Sin comisión: el cliente le paga todo a la operadora.",
+    "forPartner": "A nombre de una empresa aliada",
+    "forPartnerHelp": "Usa el contrato de la alianza: su comisión y sus formas de pago. La empresa recibe el aviso.",
+    "noPartners": "No hay alianzas vigentes en esa fecha.",
+    "submitOperator": "Crear reserva",
+    "createdConfirmed": "Reserva creada y confirmada."
   },
   "availability": {
     "full": "Lleno",
@@ -402,6 +411,7 @@
     "updated": "Reserva actualizada.",
     "windowClosed": "Faltan menos de 48 horas para el tour, así que ya no se puede modificar.",
     "editConfirmedHelp": "Esta reserva está confirmada. Si la cambia, vuelve a Solicitada y la operadora debe confirmarla de nuevo.",
+    "editDirectHelp": "La reserva sigue confirmada. Si cambia la fecha, la hora o el lugar del pick up, hay que volver a poner la hora de pick up.",
     "action": {
       "confirm": "Confirmar",
       "reject": "Rechazar",
@@ -486,7 +496,8 @@
     "help": {
       "FULL_AT_TOUR": "La operadora cobra el total y le debe la comisión al reservante.",
       "COMMISSION_PREPAID": "El reservante ya cobró su comisión; la operadora cobra solo el balance.",
-      "CREDIT": "El reservante cobró todo y le paga a la operadora el total menos su comisión en la liquidación."
+      "CREDIT": "El reservante cobró todo y le paga a la operadora el total menos su comisión en la liquidación.",
+      "DIRECT": "Reserva directa: el cliente le paga todo a la operadora y no hay comisión."
     },
     "creditNotEnabled": "la alianza no tiene crédito",
     "creditAvailable": "disponible: {{amount}}",
@@ -497,6 +508,7 @@
     "adjust": "Corregir monto",
     "adjustTitle": "Corregir monto final",
     "adjustHelp": "Solo administradores. Use esto si el cobro final fue distinto (por ejemplo, un cargo de cancelación negociado) o para cambiar o quitar la comisión. El monto no puede pasar del total ({{total}}). La otra empresa verá el motivo.",
+    "adjustHelpDirect": "Solo administradores. Use esto si el cobro final fue distinto. El monto no puede pasar del total ({{total}}).",
     "adjusted": "Monto corregido.",
     "adjustedBecause": "Corregido: {{reason}}",
     "commissionMode": "Comisión del reservante",
@@ -565,6 +577,7 @@
   },
   "pickup": {
     "title": "Pick up",
+    "customDirect": "En esta dirección",
     "where": "¿Dónde recogemos al cliente?",
     "meetingPoint": "Punto de encuentro",
     "type": {

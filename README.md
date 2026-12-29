@@ -51,7 +51,7 @@ Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección
 | Administración | `GET /api/catalogs` (roles y permisos), `GET /api/audit` (bitácora) |
 | Salud | `GET /health` |
 
-Flujo mínimo para probar: el Super Admin crea una operadora y una reservante con sus sucursales y usuarios; el administrador de la operadora propone la alianza; el administrador de la reservante la acepta; el operador crea un tour, le agrega un horario y lo publica (`status` = `ACTIVE`); el agente consulta disponibilidad y reserva; el operador confirma.
+Flujo mínimo para probar: el Super Admin crea una operadora y una reservante con sus sucursales y usuarios; el administrador de la operadora propone la alianza; el administrador de la reservante la acepta; el operador crea un tour, le agrega un horario y lo publica (`status` = `ACTIVE`); el agente consulta disponibilidad y reserva; el operador confirma. El operador también puede reservar: directo (walk-in) o a nombre de una empresa aliada.
 
 ## Ejecutar la aplicación web
 

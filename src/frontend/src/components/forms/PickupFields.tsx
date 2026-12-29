@@ -14,12 +14,18 @@ export function PickupFields({
   branchAddress,
   operatorAddress,
   error,
+  direct = false,
+  confirming = false,
 }: {
   value: PickupInput;
   onChange: (value: PickupInput) => void;
   branchAddress: string | null | undefined;
   operatorAddress: string | null | undefined;
   error?: string | null;
+  /** Reserva directa de la operadora: no hay sucursal reservante donde recoger. */
+  direct?: boolean;
+  /** La operadora ya pone la hora en este mismo formulario. */
+  confirming?: boolean;
 }) {
   const { t } = useTranslation();
   const set = (patch: Partial<PickupInput>) => onChange({ ...value, ...patch });
@@ -34,7 +40,7 @@ export function PickupFields({
     <fieldset className="pickup-fields">
       <legend className="field-label">{t('pickup.where')}</legend>
       <div className="choice-list">
-        {TYPES.map((type) => (
+        {TYPES.filter((type) => !direct || type !== 'BRANCH').map((type) => (
           <label key={type} className="choice choice-top">
             <input
               type="radio"
@@ -44,7 +50,7 @@ export function PickupFields({
               onChange={() => set({ type })}
             />
             <span>
-              {t(`pickup.type.${type}`)}
+              {direct && type === 'CUSTOM' ? t('pickup.customDirect') : t(`pickup.type.${type}`)}
               {hint(type) ? <span className="muted small block">{hint(type)}</span> : null}
             </span>
           </label>
@@ -52,7 +58,12 @@ export function PickupFields({
       </div>
       {value.type === 'CUSTOM' ? (
         <Field label={t('pickup.address')} error={error ?? undefined} wide>
-          <input value={value.address ?? ''} maxLength={500} onChange={(e) => set({ address: e.target.value || null })} placeholder={t('pickup.addressPlaceholder')} />
+          <input
+            value={value.address ?? ''}
+            maxLength={500}
+            onChange={(e) => set({ address: e.target.value || null })}
+            placeholder={t('pickup.addressPlaceholder')}
+          />
         </Field>
       ) : null}
       {value.type !== 'OWN_WAY' ? (
@@ -60,7 +71,9 @@ export function PickupFields({
           <input value={value.notes ?? ''} maxLength={500} onChange={(e) => set({ notes: e.target.value || null })} />
         </Field>
       ) : null}
-      <p className="field-hint">{value.type === 'OWN_WAY' ? t('pickup.ownWayHint') : t('pickup.timeHint')}</p>
+      {value.type === 'OWN_WAY' || !confirming ? (
+        <p className="field-hint">{value.type === 'OWN_WAY' ? t('pickup.ownWayHint') : t('pickup.timeHint')}</p>
+      ) : null}
     </fieldset>
   );
 }

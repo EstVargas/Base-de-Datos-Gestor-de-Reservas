@@ -319,7 +319,7 @@ public sealed class ReservationTests(DatabaseFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Reservant_admin_books_by_picking_a_branch_but_operator_admin_cannot()
+    public async Task Company_admins_book_by_picking_one_of_their_branches()
     {
         var s = await fx.NewScheduleAsync(capacity: 10);
         var adminB = await fx.ClientAsync("admin.b@test.local");
@@ -330,7 +330,9 @@ public sealed class ReservationTests(DatabaseFixture fx) : IAsyncLifetime
         (await adminB.PostAsJsonAsync($"/api/reservations/{r.ReservationId}/cancel", new ReasonRequest("Prueba"))).EnsureSuccessStatusCode();
 
         var adminA = await fx.ClientAsync("admin.a@test.local");
-        await AssertProblem(await BookAsync(adminA, s.TourScheduleId, InTwoWeeks, 1, fx.Data.BranchA1), (HttpStatusCode)422, "not_a_reservant");
+        await AssertProblem(await BookAsync(adminA, s.TourScheduleId, InTwoWeeks, 1), HttpStatusCode.BadRequest, "validation");
+        var direct = await BookAsync(adminA, s.TourScheduleId, InTwoWeeks, 1, fx.Data.BranchA1); // directa de la operadora
+        Assert.Null((await direct.Content.ReadFromJsonAsync<ReservationDto>())!.AllianceId);
 
         var me = await adminB.GetFromJsonAsync<UserProfile>("/api/me");
         Assert.Equal("RESERVANT", me!.CompanyType);

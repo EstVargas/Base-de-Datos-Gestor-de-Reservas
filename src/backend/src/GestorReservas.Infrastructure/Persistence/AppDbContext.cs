@@ -229,7 +229,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || OperationCalendars.Any(c => c.OperationCalendarId == x.OperationCalendarId));
         });
-        // Una reserva la ven las dos empresas de su alianza.
+        // Una reserva la ven las dos empresas de su alianza. Una directa (sin alianza), solo la operadora dueña de la sucursal.
         b.Entity<Reservation>(e =>
         {
             e.ToTable("Reservation");
@@ -242,7 +242,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.Settlement).WithMany().HasForeignKey(x => x.SettlementId);
             e.Property(x => x.PenaltyPercent).HasPrecision(5, 2);
             SoftDelete(e);
-            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId));
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId)
+                || (x.AllianceId == null && Branches.Any(s => s.BranchId == x.BranchId && s.CompanyId == TenantId)));
         });
         b.Entity<Participant>(e =>
         {

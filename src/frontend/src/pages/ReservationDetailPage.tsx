@@ -28,6 +28,9 @@ const ACTIONS: Record<string, { action: Action; perm: string; reason: boolean; v
   ],
 };
 
+const noticeFor = (state: { created?: boolean; confirmed?: boolean } | null, t: (key: string) => string) =>
+  !state?.created ? null : t(state.confirmed ? 'booking.createdConfirmed' : 'booking.created');
+
 export function ReservationDetailPage() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
@@ -39,7 +42,7 @@ export function ReservationDetailPage() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<string | null>((location.state as { created?: boolean } | null)?.created ? t('booking.created') : null);
+  const [notice, setNotice] = useState<string | null>(noticeFor(location.state as { created?: boolean; confirmed?: boolean } | null, t));
   const [editing, setEditing] = useState(false);
   // Confirmar con hora de pick up, o cambiar la hora de una reserva ya confirmada.
   const [timeDialog, setTimeDialog] = useState<'confirm' | 'pickup-time' | null>(null);
@@ -74,7 +77,9 @@ export function ReservationDetailPage() {
   if (res.isPending) return <Loading />;
   if (!res.data) return <ErrorBanner error={res.error} />;
   const r = res.data;
-  const actions = (ACTIONS[r.status] ?? []).filter((a) => can(a.perm));
+  const direct = r.allianceId === null;
+  // Cancelar y editar es de la empresa que hizo la reserva.
+  const actions = (ACTIONS[r.status] ?? []).filter((a) => can(a.perm) && (a.action !== 'cancel' || r.canManage));
   const pendingDef = actions.find((a) => a.action === pending);
 
   return (
@@ -88,7 +93,7 @@ export function ReservationDetailPage() {
         }
         actions={
           <>
-            {r.canModify && can(P.reservationUpdate) ? <Button onClick={() => setEditing(true)}>{t('common.edit')}</Button> : null}
+            {r.canModify && r.canManage && can(P.reservationUpdate) ? <Button onClick={() => setEditing(true)}>{t('common.edit')}</Button> : null}
             {actions.map((a) => (
               <Button
                 key={a.action}
@@ -120,7 +125,7 @@ export function ReservationDetailPage() {
       />
       {notice ? <Notice>{notice}</Notice> : null}
       <ErrorBanner error={error} />
-      {!r.canModify && ['REQUESTED', 'CONFIRMED'].includes(r.status) && can(P.reservationUpdate) ? (
+      {!r.canModify && r.canManage && !direct && ['REQUESTED', 'CONFIRMED'].includes(r.status) && can(P.reservationUpdate) ? (
         <div className="alert alert-info">{t('reservation.windowClosed')}</div>
       ) : null}
 
@@ -131,7 +136,7 @@ export function ReservationDetailPage() {
             <dd>{r.operatorName}</dd>
             <dt>{t('companyType.RESERVANT')}</dt>
             <dd>
-              {r.reservantName} · {r.branchName}
+              {r.reservantName ?? t('booking.direct')} · {r.branchName}
             </dd>
             <dt>{t('reservation.people')}</dt>
             <dd>{r.numberOfParticipants}</dd>
@@ -160,16 +165,21 @@ export function ReservationDetailPage() {
             <dd>
               <strong>{fmt.money(r.totalPrice, r.currencyCode)}</strong>
             </dd>
-            <dt>{t('alliance.commission')}</dt>
-            <dd>
-              {fmt.money(r.commissionAmount, r.commissionCurrencyCode)}{' '}
-              <span className="muted">
-                ({r.commissionType === 'PERCENTAGE'
-                  ? `${r.commissionValue}%`
-                  : t('alliance.perPerson', { amount: fmt.money(r.commissionValue, r.commissionCurrencyCode) })}
-                )
-              </span>
-            </dd>
+            {direct ? null : (
+              <>
+                <dt>{t('alliance.commission')}</dt>
+                <dd>
+                  {fmt.money(r.commissionAmount, r.commissionCurrencyCode)}{' '}
+                  <span className="muted">
+                    (
+                    {r.commissionType === 'PERCENTAGE'
+                      ? `${r.commissionValue}%`
+                      : t('alliance.perPerson', { amount: fmt.money(r.commissionValue, r.commissionCurrencyCode) })}
+                    )
+                  </span>
+                </dd>
+              </>
+            )}
             <dt>{t('reservation.created')}</dt>
             <dd>{fmt.dateTime(r.createdAt)}</dd>
             {r.confirmationDate ? (
@@ -229,7 +239,11 @@ export function ReservationDetailPage() {
           <>
             <Button onClick={() => setPending(null)}>{t('common.back')}</Button>
             {pendingDef ? (
-              <Button variant={pendingDef.variant === 'secondary' ? 'primary' : pendingDef.variant} busy={busy !== null} onClick={() => run(pendingDef.action, true)}>
+              <Button
+                variant={pendingDef.variant === 'secondary' ? 'primary' : pendingDef.variant}
+                busy={busy !== null}
+                onClick={() => run(pendingDef.action, true)}
+              >
                 {t(`reservation.action.${pendingDef.action}`)}
               </Button>
             ) : null}
@@ -331,7 +345,9 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
 
   return (
     <div className="form">
-      {r.status === 'CONFIRMED' ? <div className="alert alert-info">{t('reservation.editConfirmedHelp')}</div> : null}
+      {r.status === 'CONFIRMED' ? (
+        <div className="alert alert-info">{t(r.allianceId === null ? 'reservation.editDirectHelp' : 'reservation.editConfirmedHelp')}</div>
+      ) : null}
       <ErrorBanner error={error} />
       <div className="form-grid">
         <Field label={t('common.date')}>
@@ -346,18 +362,27 @@ function EditReservation({ reservation: r, onDone, onCancel }: { reservation: Re
             ))}
           </select>
         </Field>
-        <Field label={t('payment.title')}>
-          <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}>
-            {(['FULL_AT_TOUR', 'COMMISSION_PREPAID', 'CREDIT'] as PaymentMode[]).map((m) => (
-              <option key={m} value={m}>
-                {t(`payment.mode.${m}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {r.allianceId === null ? null : (
+          <Field label={t('payment.title')}>
+            <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}>
+              {(['FULL_AT_TOUR', 'COMMISSION_PREPAID', 'CREDIT'] as PaymentMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {t(`payment.mode.${m}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
       </div>
       {pickup ? (
-        <PickupFields value={pickup} onChange={setPickup} branchAddress={r.branchAddress} operatorAddress={r.operatorAddress} error={pickupError} />
+        <PickupFields
+          value={pickup}
+          onChange={setPickup}
+          branchAddress={r.branchAddress}
+          operatorAddress={r.operatorAddress}
+          error={pickupError}
+          direct={r.allianceId === null}
+        />
       ) : null}
       <ParticipantsForm initial={r.participants} submitLabel={t('common.save')} onSubmit={save} onCancel={onCancel} />
     </div>
@@ -386,7 +411,7 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
         <dt>{t('payment.modeLabel')}</dt>
         <dd>
           <strong>{t(`payment.mode.${p.paymentMode}`)}</strong>
-          <div className="muted small">{t(`payment.help.${p.paymentMode}`)}</div>
+          <div className="muted small">{r.allianceId === null ? t('payment.help.DIRECT') : t(`payment.help.${p.paymentMode}`)}</div>
         </dd>
         <dt>{t('payment.dueAtTour')}</dt>
         <dd>{money(p.dueAtTour)}</dd>
@@ -400,19 +425,28 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
             <dd>
               <strong>{money(p.chargedAmount)}</strong>
               {p.penaltyPercent !== null ? <span className="muted"> ({t('payment.penalty', { percent: p.penaltyPercent })})</span> : null}
-              {p.chargeAdjustmentReason ? <div className="muted small">{t('payment.adjustedBecause', { reason: p.chargeAdjustmentReason })}</div> : null}
+              {p.chargeAdjustmentReason ? (
+                <div className="muted small">{t('payment.adjustedBecause', { reason: p.chargeAdjustmentReason })}</div>
+              ) : null}
             </dd>
-            <dt>{t('payment.finalCommission')}</dt>
-            <dd>
-              {money(p.finalCommission)}
-              <span className="muted small"> ({p.commissionOverridden ? t('payment.commissionSetByAdmin') : t('payment.commissionProportional')})</span>
-            </dd>
-            <dt>{t('accounts.operatorOwes')}</dt>
-            <dd>{money(p.operatorOwes)}</dd>
-            <dt>{t('accounts.reservantOwes')}</dt>
-            <dd>{money(p.reservantOwes)}</dd>
-            <dt>{t('accounts.settlement')}</dt>
-            <dd>{p.settlementStatus ? <StatusBadge status={p.settlementStatus} /> : t('accounts.notSettled')}</dd>
+            {r.allianceId === null ? null : (
+              <>
+                <dt>{t('payment.finalCommission')}</dt>
+                <dd>
+                  {money(p.finalCommission)}
+                  <span className="muted small">
+                    {' '}
+                    ({p.commissionOverridden ? t('payment.commissionSetByAdmin') : t('payment.commissionProportional')})
+                  </span>
+                </dd>
+                <dt>{t('accounts.operatorOwes')}</dt>
+                <dd>{money(p.operatorOwes)}</dd>
+                <dt>{t('accounts.reservantOwes')}</dt>
+                <dd>{money(p.reservantOwes)}</dd>
+                <dt>{t('accounts.settlement')}</dt>
+                <dd>{p.settlementStatus ? <StatusBadge status={p.settlementStatus} /> : t('accounts.notSettled')}</dd>
+              </>
+            )}
           </>
         ) : null}
       </dl>
@@ -451,19 +485,31 @@ function AdjustCharge({ reservation: r, onDone, onCancel }: { reservation: Reser
   };
   return (
     <div className="form">
-      <p className="muted">{t('payment.adjustHelp', { total: fmt.money(r.totalPrice, r.currencyCode) })}</p>
+      <p className="muted">
+        {t(r.allianceId === null ? 'payment.adjustHelpDirect' : 'payment.adjustHelp', { total: fmt.money(r.totalPrice, r.currencyCode) })}
+      </p>
       <ErrorBanner error={error} />
       <div className="form-grid">
         <Field label={t('payment.charged')}>
-          <input type="number" step="0.01" min="0" max={r.totalPrice} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            max={r.totalPrice}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
         </Field>
-        <Field label={t('payment.commissionMode')}>
-          <select value={commissionMode} onChange={(e) => setCommissionMode(e.target.value as typeof commissionMode)}>
-            <option value="proportional">{t('payment.commissionProportional')}</option>
-            <option value="custom">{t('payment.commissionCustom')}</option>
-            <option value="none">{t('payment.commissionNone')}</option>
-          </select>
-        </Field>
+        {r.allianceId === null ? null : (
+          <Field label={t('payment.commissionMode')}>
+            <select value={commissionMode} onChange={(e) => setCommissionMode(e.target.value as typeof commissionMode)}>
+              <option value="proportional">{t('payment.commissionProportional')}</option>
+              <option value="custom">{t('payment.commissionCustom')}</option>
+              <option value="none">{t('payment.commissionNone')}</option>
+            </select>
+          </Field>
+        )}
         {commissionMode === 'custom' ? (
           <Field label={t('payment.finalCommission')}>
             <input type="number" step="0.01" min="0" inputMode="decimal" value={commission} onChange={(e) => setCommission(e.target.value)} />

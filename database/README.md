@@ -4,7 +4,7 @@ SQL Server (Express sirve para producción hasta 10 GB por base de datos).
 
 ## Orden de ejecución
 
-1. `schema/01_Estados.sql` a `schema/07_Historial.sql`, en orden, y luego los bloques aprobados después, también en orden: `schema/08_Pagos_y_Liquidaciones.sql`, `schema/09_PickUp.sql` y `schema/10_Incluye.sql`.
+1. `schema/01_Estados.sql` a `schema/07_Historial.sql`, en orden, y luego los bloques aprobados después, también en orden: `schema/08_Pagos_y_Liquidaciones.sql`, `schema/09_PickUp.sql`, `schema/10_Incluye.sql` y `schema/11_Reservas_Directas.sql`.
 2. `seed/01_Catalogos.sql`: estados, tipos de empresa, roles, permisos y la matriz rol-permiso.
 3. `seed/02_Plantillas.sql`: plantillas de correo para los avisos de reservas (español e inglés).
 4. `schema/99_Validacion.sql`: debe devolver 33 tablas (las 28 originales, 3 del bloque 8 y 2 del bloque 10).
@@ -51,8 +51,17 @@ La dirección de empresas y sucursales ya existía en la base; ahora la aplicaci
 
 Solo el administrador de la empresa maneja la lista y marca lo que incluye cada tour (permiso nuevo `tour.includes`). También puede crear, editar y eliminar tours y sus horarios. En una base que ya existe: ejecutar `schema/10_Incluye.sql` y otra vez `seed/01_Catalogos.sql`.
 
-Los scripts de `schema/` se ejecutan en orden de nombre (01 a 10), sin `99_Validacion.sql`.
+Los scripts de `schema/` se ejecutan en orden de nombre (01 a 11), sin `99_Validacion.sql`.
 
 ## Alianzas con aceptación
 
 No cambia el esquema: solo agrega los estados `PENDING` y `REJECTED` al catálogo `AllianceStatus`. En una base que ya existe hay que ejecutar otra vez `seed/01_Catalogos.sql` antes de usar la versión nueva de la API (el instalador del servidor lo hace solo). Las alianzas que ya existían siguen activas.
+
+## Bloque 11: reservas directas de la operadora (aprobado 2026-12-29)
+
+`schema/11_Reservas_Directas.sql` hace opcional la columna `Reservation.AllianceId`. No cambia datos y se puede ejecutar más de una vez:
+
+- Con alianza: como siempre, la reserva es de la empresa reservante. Ahora también la puede crear la operadora a nombre de ella.
+- Sin alianza (`NULL`): reserva directa de la operadora (walk-in). `BranchId` es una sucursal de la operadora, no hay comisión y no entra en las cuentas entre aliados.
+
+En una base que ya existe: ejecutar `schema/11_Reservas_Directas.sql` y otra vez `seed/01_Catalogos.sql` (da al rol Operador los permisos para crear, editar y cancelar reservas). Quien ya tenía la sesión abierta debe volver a entrar para recibir los permisos.

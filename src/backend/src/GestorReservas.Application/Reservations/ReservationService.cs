@@ -19,7 +19,7 @@ public sealed class ReservationService(
 
     // ---------- Consultas ----------
 
-    /// <summary>Las dos empresas de la alianza ven la reserva: la reservante que la hizo y la operadora del tour.</summary>
+    /// <summary>Las dos empresas de la alianza ven la reserva. Una directa (sin alianza) solo la ve la operadora.</summary>
     public async Task<PagedResult<ReservationSummary>> ListAsync(
         DateOnly? from, DateOnly? to, string? status, Guid? tourId, PageQuery page, CancellationToken ct)
     {
@@ -36,9 +36,10 @@ public sealed class ReservationService(
             {
                 r.ReservationId, Status = r.ReservationStatus!.Code, r.TourDate, r.TourSchedule!.StartTime,
                 r.TourSchedule.TourId, TourName = r.TourSchedule.Tour!.Name,
-                OperatorName = r.Alliance!.OperatorCompany!.CommercialName, ReservantName = r.Alliance.ReservantCompany!.CommercialName,
+                OperatorName = r.TourSchedule.Tour.OperatorCompany!.CommercialName,
+                ReservantName = r.AllianceId == null ? null : r.Alliance!.ReservantCompany!.CommercialName,
                 BranchName = r.Branch!.Name, r.NumberOfParticipants, r.PriceSnapshot, r.CurrencyCode, r.CreatedAt, r.PaymentMode,
-                r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, OperatorAddress = r.Alliance.OperatorCompany!.Address,
+                r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, OperatorAddress = r.TourSchedule.Tour.OperatorCompany!.Address,
             }).ToListAsync(ct);
 
         var items = rows.Select(r => new ReservationSummary(r.ReservationId, r.Status, r.TourDate, Time(r.StartTime), r.TourId, r.TourName,
@@ -51,10 +52,9 @@ public sealed class ReservationService(
     {
         var r = await db.Reservations
             .Include(x => x.ReservationStatus)
-            .Include(x => x.Alliance!).ThenInclude(a => a.OperatorCompany)
             .Include(x => x.Alliance!).ThenInclude(a => a.ReservantCompany)
             .Include(x => x.Branch)
-            .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour)
+            .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour!).ThenInclude(t => t.OperatorCompany)
             .Include(x => x.Participants)
             .Include(x => x.Settlement)
             .FirstOrDefaultAsync(x => x.ReservationId == id, ct) ?? throw new NotFoundException("Reservation");
@@ -64,23 +64,24 @@ public sealed class ReservationService(
 
         var start = OperationRules.StartUtc(r.TourDate, r.TourSchedule!.StartTime, r.TimeZoneId);
         var status = r.ReservationStatus!.Code;
+        var operatorCompany = r.TourSchedule.Tour!.OperatorCompany!;
         return new ReservationDto(
             r.ReservationId, status, r.AllianceId,
-            r.TourSchedule.TourId, r.TourSchedule.Tour!.Name, r.TourScheduleId, r.TourDate, Time(r.TourSchedule.StartTime), r.TimeZoneId,
-            r.Alliance!.OperatorCompanyId, r.Alliance.OperatorCompany!.CommercialName,
-            r.Alliance.ReservantCompanyId, r.Alliance.ReservantCompany!.CommercialName, r.BranchId, r.Branch!.Name,
+            r.TourSchedule.TourId, r.TourSchedule.Tour.Name, r.TourScheduleId, r.TourDate, Time(r.TourSchedule.StartTime), r.TimeZoneId,
+            operatorCompany.CompanyId, operatorCompany.CommercialName,
+            r.Alliance?.ReservantCompanyId, r.Alliance?.ReservantCompany!.CommercialName, r.BranchId, r.Branch!.Name,
             r.NumberOfParticipants, r.PriceSnapshot, r.PriceSnapshot * r.NumberOfParticipants, r.CurrencyCode,
             r.CommissionTypeSnapshot, r.CommissionValueSnapshot, r.CommissionAmountSnapshot, r.CommissionCurrencyCode,
             r.ConfirmationDate, r.CancellationDate, r.CancellationReason, r.CreatedAt,
-            ReservationStatusMachine.Editable.Contains(status) && OperationRules.CanModify(start, clock.UtcNow),
+            ReservationStatusMachine.Editable.Contains(status) && WindowOpen(r, start),
             r.Participants.OrderBy(p => p.LastName).ThenBy(p => p.FirstName)
                 .Select(p => new ParticipantDto(p.ParticipantId, p.FirstName, p.LastName, p.Email, p.Phone, p.Notes)).ToList(),
             history.Select(h => new StatusHistoryDto(
                 h.PreviousStatusId is { } prev ? statusCodes.GetValueOrDefault(prev) : null,
                 statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList(),
-            Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.Alliance.OperatorCompany.Address),
-            r.TourSchedule.Tour.OffersPickup, r.Alliance.OperatorCompany.Address, r.Branch.Address,
-            PaymentOf(r, status));
+            Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, operatorCompany.Address),
+            r.TourSchedule.Tour.OffersPickup, operatorCompany.Address, r.Branch.Address,
+            PaymentOf(r, status), user.IsSuperAdmin || user.CompanyId == BookingCompanyId(r));
     }
 
     private ReservationPaymentDto PaymentOf(Reservation r, string status)
@@ -91,7 +92,7 @@ public sealed class ReservationService(
             r.SettlementCurrencyCode, r.ExchangeRateSnapshot);
         var final = PaymentRules.Settleable.Contains(status) || status == Rejected;
         var balance = final ? row.Balance : null;
-        var operatorSide = user.IsSuperAdmin || user.CompanyId == r.Alliance!.OperatorCompanyId;
+        var operatorSide = user.IsSuperAdmin || user.CompanyId == OperatorId(r);
         return new ReservationPaymentDto(
             r.PaymentMode, PaymentRules.DueAtTour(r.PaymentMode, total, r.CommissionAmountSnapshot),
             PolicyInfo(CancellationPolicy.FromJson(r.CancellationPolicySnapshot)),
@@ -107,10 +108,13 @@ public sealed class ReservationService(
     /// <summary>Condiciones para reservar un horario en una fecha desde una sucursal: comisión, crédito y política de cancelación.</summary>
     public async Task<BookingTermsDto> TermsAsync(Guid tourScheduleId, DateOnly tourDate, Guid? branchId, CancellationToken ct)
     {
-        var branch = await ResolveBranchAsync(branchId, ct);
         var schedule = await db.TourSchedules.Include(s => s.Tour!).ThenInclude(t => t.CancellationRules)
             .FirstOrDefaultAsync(s => s.TourScheduleId == tourScheduleId, ct) ?? throw new NotFoundException("Schedule");
-        var alliance = await FindAllianceAsync(schedule.Tour!.OperatorCompanyId, branch.CompanyId, tourDate, ct);
+        var branch = await ResolveBranchAsync(branchId, schedule.Tour!.OperatorCompanyId, ct);
+        if (IsDirect(branch))
+            return new BookingTermsDto(null, schedule.CurrentPrice, schedule.CurrencyCode, NoCommission.Type, 0, schedule.CurrencyCode, false,
+                [Codes.PaymentMode.FullAtTour], 1m, false, null, 0, null, schedule.CurrencyCode, PolicyInfo(PolicyOf(schedule.Tour)));
+        var alliance = await FindAllianceAsync(schedule.Tour.OperatorCompanyId, branch.CompanyId, tourDate, ct);
         var commission = await CommissionForAsync(alliance, schedule.TourId, schedule.CurrencyCode, ct);
         var used = await Ledger.CreditUsedAsync(db, alliance.AllianceId, alliance.CurrencyCode, null, ct);
         return new BookingTermsDto(
@@ -122,6 +126,27 @@ public sealed class ReservationService(
             PolicyInfo(PolicyOf(schedule.Tour)));
     }
 
+    /// <summary>
+    /// Para quién puede reservar la operadora en una fecha: sus sucursales activas (reserva directa) y las empresas con
+    /// alianza activa y vigente ese día. El operador no tiene company.view, por eso no usa las rutas de empresas.
+    /// </summary>
+    public async Task<BookingPartiesDto> BookingPartiesAsync(DateOnly tourDate, CancellationToken ct)
+    {
+        var companyId = user.CompanyId;
+        var partners = await db.Alliances.AsNoTracking()
+            .Where(a => a.OperatorCompanyId == companyId && a.AllianceStatus!.Code == Codes.Status.Active
+                && a.StartDate <= tourDate && tourDate <= a.EndDate && a.ReservantCompany!.CompanyStatus!.Code == Codes.Status.Active)
+            .OrderBy(a => a.ReservantCompany!.CommercialName)
+            .Select(a => new { a.AllianceId, a.ReservantCompanyId, a.ReservantCompany!.CommercialName }).ToListAsync(ct);
+        var companyIds = partners.Select(p => (Guid?)p.ReservantCompanyId).Append(companyId).ToList();
+        var branches = (await db.Branches.AsNoTracking()
+                .Where(b => companyIds.Contains(b.CompanyId) && b.BranchStatus!.Code == Codes.Status.Active)
+                .OrderBy(b => b.Name).Select(b => new { b.CompanyId, b.BranchId, b.Name, b.Address }).ToListAsync(ct))
+            .ToLookup(b => (Guid?)b.CompanyId, b => new BookingBranchDto(b.BranchId, b.Name, b.Address));
+        return new(branches[companyId].ToList(),
+            partners.Select(p => new BookingPartnerDto(p.AllianceId, p.ReservantCompanyId, p.CommercialName, branches[p.ReservantCompanyId].ToList())).ToList());
+    }
+
     /// <summary>Si el cliente llega por su cuenta, la dirección que se muestra es la de la oficina de la operadora.</summary>
     private static PickupDto Pickup(string? type, string? address, string? notes, TimeOnly? time, string? operatorAddress) =>
         new(type, type == Codes.Pickup.OwnWay ? operatorAddress : address, notes, time is { } t ? Time(t) : null, NeedsPickupTime(type));
@@ -131,16 +156,24 @@ public sealed class ReservationService(
 
     // ---------- Crear ----------
 
+    /// <summary>
+    /// La reservante crea la reserva y la operadora la confirma. Desde 2026-12-29 también la crea la operadora: directa
+    /// (sin alianza ni comisión) o a nombre de una empresa aliada, con su contrato. Esas quedan confirmadas al crearlas.
+    /// </summary>
     public async Task<ReservationDto> CreateAsync(CreateReservationRequest req, CancellationToken ct)
     {
         ValidateParticipants(req.Participants);
 
-        var branch = await ResolveBranchAsync(req.BranchId, ct);
         var target = await LoadBookableScheduleAsync(req.TourScheduleId, req.TourDate, ct);
-        var alliance = await FindAllianceAsync(target.OperatorCompanyId, branch.CompanyId, req.TourDate, ct);
+        var branch = await ResolveBranchAsync(req.BranchId, target.OperatorCompanyId, ct);
+        var alliance = IsDirect(branch) ? null : await FindAllianceAsync(target.OperatorCompanyId, branch.CompanyId, req.TourDate, ct);
         var pickup = ResolvePickup(req.Pickup, target.Schedule.Tour!, branch);
         var count = req.Participants.Count;
-        var commission = await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
+        var byOperator = alliance is null || user.CompanyId == target.OperatorCompanyId;
+        TimeOnly? pickupTime = byOperator && NeedsPickupTime(pickup.Type) ? ParsePickupTime(req.PickupTime, target.Schedule.StartTime) : null;
+        var commission = alliance is null
+            ? NoCommission with { Currency = target.Schedule.CurrencyCode }
+            : await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
         var commissionAmount = OperationRules.Commission(commission.Type, commission.Value, target.Schedule.CurrentPrice, count);
         var mode = NormalizeMode(req.PaymentMode) ?? Codes.PaymentMode.FullAtTour;
         var policy = await db.TourCancellationRules.Where(x => x.TourId == target.Schedule.TourId).ToListAsync(ct);
@@ -149,19 +182,26 @@ public sealed class ReservationService(
         {
             await uow.LockScheduleAsync(target.Schedule.TourScheduleId, tct);
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, null, tct);
-            await uow.LockAllianceAsync(alliance.AllianceId, tct);
-            await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
-                target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
+            if (alliance is null)
+                EnsureDirectMode(mode);
+            else
+            {
+                await uow.LockAllianceAsync(alliance.AllianceId, tct);
+                await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
+                    target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
+            }
+            var status = byOperator ? Confirmed : Requested;
 
             var reservation = new Reservation
             {
                 ReservationId = Guid.CreateVersion7(),
-                AllianceId = alliance.AllianceId,
+                AllianceId = alliance?.AllianceId,
                 BranchId = branch.BranchId,
                 TourScheduleId = target.Schedule.TourScheduleId,
                 TourDate = req.TourDate,
                 TimeZoneId = target.TimeZoneId,
-                ReservationStatusId = await catalogs.IdAsync<ReservationStatus>(Requested, tct),
+                ReservationStatusId = await catalogs.IdAsync<ReservationStatus>(status, tct),
+                ConfirmationDate = byOperator ? clock.UtcNow : null,
                 NumberOfParticipants = count,
                 // Spec 2.10: precio y comisión se copian al reservar y no cambian después.
                 PriceSnapshot = target.Schedule.CurrentPrice,
@@ -174,16 +214,20 @@ public sealed class ReservationService(
                 PaymentMode = mode,
                 CancellationPolicySnapshot = PolicyOf(target.Schedule.Tour!, policy).ToJson(),
                 // Se liquida en la moneda de la alianza, con el tipo de cambio de hoy.
-                SettlementCurrencyCode = alliance.CurrencyCode,
+                SettlementCurrencyCode = alliance?.CurrencyCode ?? target.Schedule.CurrencyCode,
                 ExchangeRateSnapshot = commission.Rate,
                 PickupType = pickup.Type,
                 PickupAddress = pickup.Address,
                 PickupNotes = pickup.Notes,
+                PickupTime = pickupTime,
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
-            await AddHistoryAsync(reservation.ReservationId, null, Requested, null, tct);
-            await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Created, target.OperatorEmail, tct);
+            await AddHistoryAsync(reservation.ReservationId, null, status, alliance is not null && byOperator ? "Creada por la operadora." : null, tct);
+            if (!byOperator)
+                await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Created, target.OperatorEmail, tct);
+            else if (alliance is not null)
+                await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Confirmed, branch.Email ?? branch.Company!.Email, tct);
             await db.SaveChangesAsync(tct);
             return reservation.ReservationId;
         }, ct);
@@ -196,24 +240,27 @@ public sealed class ReservationService(
     /// <summary>
     /// Spec 2.8: solo con más de 48 horas antes del inicio. Si una reserva confirmada cambia de fecha, horario o cantidad,
     /// vuelve a Solicitada para que la operadora la confirme otra vez. El precio y la comisión por persona no cambian.
+    /// Una directa la cambia la operadora hasta que empiece el tour, y solo vuelve a Solicitada si falta otra vez la hora de pick up.
     /// </summary>
     public async Task<ReservationDto> UpdateAsync(Guid id, UpdateReservationRequest req, CancellationToken ct)
     {
         ValidateParticipants(req.Participants);
         var reservation = await LoadAsync(id, ct);
-        EnsureReservantSide(reservation);
+        EnsureBookingSide(reservation);
         var status = reservation.ReservationStatus!.Code;
         if (!ReservationStatusMachine.Editable.Contains(status))
             throw new BusinessRuleException("not_editable", $"A reservation in status {status} can't be changed.");
         var currentStart = OperationRules.StartUtc(reservation.TourDate, reservation.TourSchedule!.StartTime, reservation.TimeZoneId);
-        if (!OperationRules.CanModify(currentStart, clock.UtcNow))
-            throw new BusinessRuleException("modification_window_closed", "Reservations can only be changed more than 48 hours before the tour starts.");
+        if (!WindowOpen(reservation, currentStart))
+            throw reservation.AllianceId is null
+                ? new BusinessRuleException("already_started", "The tour already started.")
+                : new BusinessRuleException("modification_window_closed", "Reservations can only be changed more than 48 hours before the tour starts.");
 
         var target = await LoadBookableScheduleAsync(req.TourScheduleId, req.TourDate, ct);
         if (target.Schedule.TourId != reservation.TourSchedule.TourId)
             throw new BusinessRuleException("different_tour", "A reservation can only move to another schedule of the same tour. Create a new reservation instead.");
-        if (req.TourDate != reservation.TourDate)
-            await FindAllianceAsync(target.OperatorCompanyId, reservation.Alliance!.ReservantCompanyId, req.TourDate, ct);
+        if (reservation.Alliance is not null && req.TourDate != reservation.TourDate)
+            await FindAllianceAsync(target.OperatorCompanyId, reservation.Alliance.ReservantCompanyId, req.TourDate, ct);
 
         var count = req.Participants.Count;
         var pickup = req.Pickup is null
@@ -231,10 +278,15 @@ public sealed class ReservationService(
         {
             await uow.LockScheduleAsync(target.Schedule.TourScheduleId, tct);
             await EnsureSeatsAsync(target.Schedule, req.TourDate, count, reservation.ReservationId, tct);
-            await uow.LockAllianceAsync(reservation.AllianceId, tct);
-            await EnsurePaymentModeAsync(mode, reservation.Alliance!, reservation.CurrencyCode, reservation.CommissionCurrencyCode,
-                (reservation.SettlementCurrencyCode ?? reservation.CurrencyCode) == reservation.Alliance!.CurrencyCode ? reservation.ExchangeRateSnapshot ?? 1m : null,
-                reservation.PriceSnapshot * count, newCommission, reservation.ReservationId, tct);
+            if (reservation.Alliance is not { } alliance)
+                EnsureDirectMode(mode);
+            else
+            {
+                await uow.LockAllianceAsync(alliance.AllianceId, tct);
+                await EnsurePaymentModeAsync(mode, alliance, reservation.CurrencyCode, reservation.CommissionCurrencyCode,
+                    (reservation.SettlementCurrencyCode ?? reservation.CurrencyCode) == alliance.CurrencyCode ? reservation.ExchangeRateSnapshot ?? 1m : null,
+                    reservation.PriceSnapshot * count, newCommission, reservation.ReservationId, tct);
+            }
 
             reservation.TourScheduleId = req.TourScheduleId;
             reservation.TourDate = req.TourDate;
@@ -250,13 +302,16 @@ public sealed class ReservationService(
             foreach (var p in reservation.Participants) db.Participants.Remove(p);
             AddParticipants(reservation.ReservationId, req.Participants);
 
-            if (status == Confirmed && bookingChanged)
+            var direct = reservation.AllianceId is null;
+            if (status == Confirmed && (direct ? NeedsPickupTime(reservation.PickupType) && reservation.PickupTime is null : bookingChanged))
             {
                 reservation.ReservationStatusId = await catalogs.IdAsync<ReservationStatus>(Requested, tct);
                 reservation.ConfirmationDate = null;
-                await AddHistoryAsync(reservation.ReservationId, Confirmed, Requested, "Changed by the reservant; needs confirmation again.", tct);
+                await AddHistoryAsync(reservation.ReservationId, Confirmed, Requested,
+                    direct ? "La operadora la cambió; falta poner otra vez la hora de pick up." : "Changed by the reservant; needs confirmation again.", tct);
             }
-            await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Modified, target.OperatorEmail, tct);
+            if (!direct) // en una directa la cambió la misma operadora
+                await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Modified, target.OperatorEmail, tct);
             await db.SaveChangesAsync(tct);
             return true;
         }, ct);
@@ -303,7 +358,7 @@ public sealed class ReservationService(
         }, ct);
     }
 
-    /// <summary>La reservante cancela antes del inicio. El cupo se libera de inmediato (spec 2.9).</summary>
+    /// <summary>La reservante (o la operadora, si es directa) cancela antes del inicio. El cupo se libera de inmediato (spec 2.9).</summary>
     public Task<ReservationDto> CancelAsync(Guid id, ReasonRequest req, CancellationToken ct)
     {
         RequireReason(req);
@@ -317,7 +372,8 @@ public sealed class ReservationService(
             r.ChargedAmount = PaymentRules.DefaultCharge(Cancelled, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
             r.CancellationDate = clock.UtcNow;
             r.CancellationReason = req.Reason!.Trim();
-            await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled, r.Alliance!.OperatorCompany!.Email, ct);
+            if (r.AllianceId is not null)
+                await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled, r.TourSchedule.Tour!.OperatorCompany!.Email, ct);
         }, ct);
     }
 
@@ -357,6 +413,8 @@ public sealed class ReservationService(
             throw new ValidationException(new Dictionary<string, string[]> { ["amount"] = [$"Can't be more than the total ({total:0.00})."] });
         if (req.Commission is { } c && (c < 0 || c > req.Amount))
             throw new ValidationException(new Dictionary<string, string[]> { ["commission"] = ["Must be between 0 and the amount charged."] });
+        if (r.AllianceId is null && req.Commission > 0)
+            throw new ValidationException(new Dictionary<string, string[]> { ["commission"] = ["A direct reservation has no commission."] });
         r.ChargedAmount = req.Amount;
         r.CommissionOverride = req.Commission;
         r.ChargeAdjustmentReason = req.Reason!.Trim();
@@ -368,7 +426,7 @@ public sealed class ReservationService(
         Guid id, string to, bool operatorSide, string? notes, Func<Reservation, Task> apply, CancellationToken ct)
     {
         var reservation = await LoadAsync(id, ct);
-        if (operatorSide) EnsureOperatorSide(reservation); else EnsureReservantSide(reservation);
+        if (operatorSide) EnsureOperatorSide(reservation); else EnsureBookingSide(reservation);
 
         var from = reservation.ReservationStatus!.Code;
         if (!ReservationStatusMachine.CanTransition(from, to))
@@ -407,6 +465,9 @@ public sealed class ReservationService(
             .MaxLength(notes, "pickup.notes", 500)
             .ThrowIfInvalid();
 
+        if (type == Codes.Pickup.Branch && IsDirect(branch))
+            throw new BusinessRuleException("pickup_branch_not_allowed", "A direct reservation has no partner branch. Write the pick-up address.");
+
         return type switch
         {
             Codes.Pickup.Branch => string.IsNullOrWhiteSpace(branch.Address)
@@ -429,6 +490,9 @@ public sealed class ReservationService(
     }
 
     private sealed record CommissionTerms(string Type, decimal Value, string Currency, bool TourSpecific, decimal Rate);
+
+    /// <summary>Reserva directa: no hay reservante a quien pagarle comisión.</summary>
+    private static readonly CommissionTerms NoCommission = new("PERCENTAGE", 0m, "", false, 1m);
 
     /// <summary>
     /// La comisión del tour en la alianza si existe; si no, la general. Un monto FIXED está en la moneda de la alianza y
@@ -494,6 +558,13 @@ public sealed class ReservationService(
                 $"Credit limit exceeded: {used:0.00} of {limit:0.00} {alliance.CurrencyCode} is used and this reservation needs {needed:0.00}.");
     }
 
+    /// <summary>En una reserva directa el cliente le paga todo a la operadora: no hay quien cobre la comisión ni a quien darle crédito.</summary>
+    private static void EnsureDirectMode(string mode)
+    {
+        if (mode != Codes.PaymentMode.FullAtTour)
+            throw new BusinessRuleException("payment_mode_not_allowed", "In a direct reservation the client pays the full amount to the operator.");
+    }
+
     private sealed record BookableSchedule(TourSchedule Schedule, Guid OperatorCompanyId, string TimeZoneId, string? OperatorEmail);
 
     /// <summary>Tour y horario activos, día de operación sin excepción, y todavía no empezó.</summary>
@@ -535,9 +606,10 @@ public sealed class ReservationService(
 
     /// <summary>
     /// Spec 2.6: la empresa de la sucursal debe ser la reservante de la alianza. Se usa la sucursal del usuario
-    /// salvo que indique otra de su misma empresa.
+    /// salvo que indique otra de su misma empresa. La operadora del tour puede usar una sucursal propia (reserva directa) o
+    /// la de una reservante; que haya alianza vigente con ella lo valida FindAllianceAsync.
     /// </summary>
-    private async Task<Branch> ResolveBranchAsync(Guid? requested, CancellationToken ct)
+    private async Task<Branch> ResolveBranchAsync(Guid? requested, Guid tourOperatorId, CancellationToken ct)
     {
         var branchId = requested ?? user.BranchId
             ?? throw new ValidationException(new Dictionary<string, string[]> { ["branchId"] = ["Pick the branch this reservation is made from."] });
@@ -547,13 +619,17 @@ public sealed class ReservationService(
             .FirstOrDefaultAsync(b => b.BranchId == branchId, ct)
             ?? throw new ValidationException(new Dictionary<string, string[]> { ["branchId"] = ["Branch not found."] });
 
-        user.EnsureCompany(branch.CompanyId);
-        if (branch.Company!.CompanyType!.Code != Codes.CompanyType.Reservant)
-            throw new BusinessRuleException("not_a_reservant", "Only reservant companies can create reservations.");
+        if (user.CompanyId != tourOperatorId)
+            user.EnsureCompany(branch.CompanyId);
+        if (branch.Company!.CompanyType!.Code != Codes.CompanyType.Reservant && branch.CompanyId != tourOperatorId)
+            throw new BusinessRuleException("not_a_reservant", "Only reservant companies, or the operator of the tour, can create reservations.");
         if (branch.Company.CompanyStatus!.Code != Codes.Status.Active || branch.BranchStatus!.Code != Codes.Status.Active)
             throw new BusinessRuleException("inactive_company", "This company or branch is not active.");
         return branch;
     }
+
+    /// <summary>La sucursal es de la operadora del tour (ResolveBranchAsync ya validó que no sea de otra).</summary>
+    private static bool IsDirect(Branch branch) => branch.Company!.CompanyType!.Code == Codes.CompanyType.Operator;
 
     private async Task EnsureSeatsAsync(TourSchedule schedule, DateOnly date, int seats, Guid? excludeReservationId, CancellationToken ct)
     {
@@ -568,23 +644,31 @@ public sealed class ReservationService(
     private async Task<Reservation> LoadAsync(Guid id, CancellationToken ct) =>
         await db.Reservations
             .Include(r => r.ReservationStatus)
-            .Include(r => r.TourSchedule)
+            .Include(r => r.TourSchedule!).ThenInclude(s => s.Tour!).ThenInclude(t => t.OperatorCompany)
             .Include(r => r.Participants)
-            .Include(r => r.Branch)
-            .Include(r => r.Alliance!).ThenInclude(a => a.OperatorCompany)
+            .Include(r => r.Branch!).ThenInclude(b => b.Company!).ThenInclude(c => c.CompanyType)
             .Include(r => r.Alliance!).ThenInclude(a => a.ReservantCompany)
             .FirstOrDefaultAsync(r => r.ReservationId == id, ct) ?? throw new NotFoundException("Reservation");
 
+    private static Guid OperatorId(Reservation r) => r.TourSchedule!.Tour!.OperatorCompanyId;
+
+    /// <summary>La empresa que hizo la reserva: la reservante, o la operadora si es directa.</summary>
+    private static Guid BookingCompanyId(Reservation r) => r.Alliance?.ReservantCompanyId ?? OperatorId(r);
+
+    /// <summary>Las 48 horas (spec 2.8) protegen a la operadora de cambios de otra empresa; en una directa no aplican.</summary>
+    private bool WindowOpen(Reservation r, DateTime startUtc) =>
+        r.AllianceId is null ? startUtc > clock.UtcNow : OperationRules.CanModify(startUtc, clock.UtcNow);
+
     private void EnsureOperatorSide(Reservation r)
     {
-        if (!user.IsSuperAdmin && user.CompanyId != r.Alliance!.OperatorCompanyId)
+        if (!user.IsSuperAdmin && user.CompanyId != OperatorId(r))
             throw new ForbiddenException("Only the tour operator can do this.");
     }
 
-    private void EnsureReservantSide(Reservation r)
+    private void EnsureBookingSide(Reservation r)
     {
-        if (!user.IsSuperAdmin && user.CompanyId != r.Alliance!.ReservantCompanyId)
-            throw new ForbiddenException("Only the reservant company can do this.");
+        if (!user.IsSuperAdmin && user.CompanyId != BookingCompanyId(r))
+            throw new ForbiddenException("Only the company that made the reservation can do this.");
     }
 
     private Task EnsureStarted(Reservation r)
@@ -594,7 +678,8 @@ public sealed class ReservationService(
         return Task.CompletedTask;
     }
 
-    private static string? ReservantEmail(Reservation r) => r.Branch?.Email ?? r.Alliance?.ReservantCompany?.Email;
+    /// <summary>Null en una reserva directa: no hay reservante a quien avisar.</summary>
+    private static string? ReservantEmail(Reservation r) => r.AllianceId is null ? null : r.Branch?.Email ?? r.Alliance?.ReservantCompany?.Email;
 
     private static void RequireReason(ReasonRequest req) => new Validator()
         .Required(req.Reason, "reason", 500)
