@@ -318,7 +318,8 @@ export interface ReservationSummary {
   tourId: string;
   tourName: string;
   operatorName: string;
-  reservantName: string;
+  /** Null en una reserva directa de la operadora. */
+  reservantName: string | null;
   branchName: string;
   numberOfParticipants: number;
   totalPrice: number;
@@ -330,9 +331,21 @@ export interface ReservationSummary {
   balance: number;
 }
 
+export interface BookingBranch {
+  branchId: string;
+  name: string;
+  address: string | null;
+}
+
+/** Para quién puede reservar la operadora: sus sucursales (reserva directa) y las empresas con alianza vigente ese día. */
+export interface BookingParties {
+  ownBranches: BookingBranch[];
+  partners: { allianceId: string; companyId: string; companyName: string; branches: BookingBranch[] }[];
+}
+
 /** Condiciones para reservar: comisión que aplica, modalidades de pago permitidas, crédito y política de cancelación. */
 export interface BookingTerms {
-  allianceId: string;
+  allianceId: string | null;
   unitPrice: number;
   currencyCode: string;
   commissionType: 'PERCENTAGE' | 'FIXED';
@@ -472,7 +485,8 @@ export interface Pickup {
 export interface Reservation {
   reservationId: string;
   status: string;
-  allianceId: string;
+  /** Null en una reserva directa de la operadora, igual que reservantCompanyId y reservantName. */
+  allianceId: string | null;
   tourId: string;
   tourName: string;
   tourScheduleId: string;
@@ -481,8 +495,8 @@ export interface Reservation {
   timeZoneId: string;
   operatorCompanyId: string;
   operatorName: string;
-  reservantCompanyId: string;
-  reservantName: string;
+  reservantCompanyId: string | null;
+  reservantName: string | null;
   branchId: string;
   branchName: string;
   numberOfParticipants: number;
@@ -505,6 +519,8 @@ export interface Reservation {
   operatorAddress: string | null;
   branchAddress: string | null;
   payment: ReservationPayment;
+  /** El usuario es de la empresa que hizo la reserva: puede editarla y cancelarla. */
+  canManage: boolean;
 }
 
 export interface Role {

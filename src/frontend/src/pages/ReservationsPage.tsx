@@ -40,7 +40,7 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
           header: isReservant ? t('companyType.OPERATOR') : t('companyType.RESERVANT'),
           cell: (r) => (
             <>
-              {isReservant ? r.operatorName : r.reservantName}
+              {isReservant ? r.operatorName : (r.reservantName ?? t('booking.direct'))}
               {!isReservant ? <div className="muted small">{r.branchName}</div> : null}
             </>
           ),

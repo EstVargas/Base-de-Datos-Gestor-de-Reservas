@@ -56,7 +56,7 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
     public async Task<IReadOnlyList<BalanceRowDto>> BalancesAsync(DateOnly? from, DateOnly? to, Guid? allianceId, CancellationToken ct)
     {
         var lines = await LinesAsync(from, to, allianceId, null, ct);
-        var allianceIds = lines.Select(l => l.Row.AllianceId).Distinct().ToList();
+        var allianceIds = lines.Select(l => l.Row.AllianceId!.Value).Distinct().ToList();
         var alliances = await db.Alliances.AsNoTracking().Where(a => allianceIds.Contains(a.AllianceId))
             .Select(a => new
             {
@@ -66,7 +66,7 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
             }).ToDictionaryAsync(a => a.AllianceId, ct);
 
         var result = new List<BalanceRowDto>();
-        foreach (var g in lines.GroupBy(l => (l.Row.AllianceId, CurrencyCode: l.Row.Currency)))
+        foreach (var g in lines.GroupBy(l => (AllianceId: l.Row.AllianceId!.Value, CurrencyCode: l.Row.Currency)))
         {
             var a = alliances[g.Key.AllianceId];
             var b = g.Select(l => (l.Row, Balance: l.Row.SettledBalance)).ToList();
@@ -100,11 +100,11 @@ public sealed class SettlementService(IAppDbContext db, IUnitOfWork uow, ICurren
         return filtered.Select(ToLine).ToList();
     }
 
-    /// <summary>Reservas terminadas que movieron dinero. Las liquidaciones rechazadas sueltan sus reservas, así que no aparecen aquí.</summary>
+    /// <summary>Reservas terminadas de una alianza que movieron dinero (las directas no se liquidan con nadie). Las liquidaciones rechazadas sueltan sus reservas, así que no aparecen aquí.</summary>
     private async Task<List<Line>> LinesAsync(DateOnly? from, DateOnly? to, Guid? allianceId, string? currency, CancellationToken ct)
     {
         var settleable = PaymentRules.Settleable.ToArray();
-        var q = db.Reservations.AsNoTracking().Where(r => settleable.Contains(r.ReservationStatus!.Code));
+        var q = db.Reservations.AsNoTracking().Where(r => r.AllianceId != null && settleable.Contains(r.ReservationStatus!.Code));
         if (from is { } f) q = q.Where(r => r.TourDate >= f);
         if (to is { } t) q = q.Where(r => r.TourDate <= t);
         if (allianceId is { } a) q = q.Where(r => r.AllianceId == a);

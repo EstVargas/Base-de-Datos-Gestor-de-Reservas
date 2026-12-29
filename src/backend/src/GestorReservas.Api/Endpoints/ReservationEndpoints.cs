@@ -13,6 +13,8 @@ public static class ReservationEndpoints
         var g = app.MapGroup("/api/reservations").WithTags("Reservations");
         g.MapGet("/", (DateOnly? from, DateOnly? to, string? status, Guid? tourId, int? page, int? pageSize, ReservationService s, CancellationToken ct) =>
             s.ListAsync(from, to, status, tourId, new PageQuery(page ?? 1, pageSize ?? 50), ct)).RequirePermission(Permissions.ReservationView);
+        g.MapGet("/booking-parties", (DateOnly tourDate, ReservationService s, CancellationToken ct) =>
+            s.BookingPartiesAsync(tourDate, ct)).RequirePermission(Permissions.ReservationCreate);
         g.MapGet("/terms", (Guid tourScheduleId, DateOnly tourDate, Guid? branchId, ReservationService s, CancellationToken ct) =>
             s.TermsAsync(tourScheduleId, tourDate, branchId, ct)).RequirePermission(Permissions.ReservationCreate);
         g.MapGet("/{id:guid}", (Guid id, ReservationService s, CancellationToken ct) =>

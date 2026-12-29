@@ -7,7 +7,7 @@ namespace GestorReservas.Application.Settlements;
 
 /// <summary>Datos de una reserva que hacen falta para calcular cuánto se deben las dos empresas.</summary>
 public sealed record LedgerRow(
-    Guid ReservationId, Guid AllianceId, string Status, string PaymentMode, DateOnly TourDate,
+    Guid ReservationId, Guid? AllianceId, string Status, string PaymentMode, DateOnly TourDate,
     decimal UnitPrice, int Participants, string CurrencyCode, decimal CommissionAmount,
     decimal? PenaltyPercent, decimal? ChargedAmount, Guid? SettlementId, string? SettlementStatus, decimal? CommissionOverride,
     string? SettlementCurrencyCode, decimal? ExchangeRate)

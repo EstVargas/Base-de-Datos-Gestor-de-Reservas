@@ -103,6 +103,7 @@
     "modification_window_closed": "It can no longer be changed: the tour starts in less than 48 hours.",
     "no_active_alliance": "Your company has no active alliance with this operator for that date.",
     "not_a_reservant": "The chosen company is not a reservant.",
+    "pickup_branch_not_allowed": "A direct booking has no partner branch: write the pick-up address.",
     "not_an_operator": "The chosen company is not an operator.",
     "not_editable": "This reservation can no longer be edited.",
     "not_operating": "That schedule doesn't run on the chosen date.",
@@ -374,7 +375,15 @@
     "company": "Booking company",
     "branch": "Booking branch",
     "noBranches": "This company has no active branches.",
-    "pickBranch": "Pick the branch this reservation is made from."
+    "pickBranch": "Pick the branch this reservation is made from.",
+    "forWhom": "Who is this booking for?",
+    "direct": "Direct booking",
+    "directHelp": "Walk-in or your own customer. No commission: the customer pays the operator in full.",
+    "forPartner": "On behalf of a partner company",
+    "forPartnerHelp": "Uses the alliance's contract: its commission and payment options. The company is notified.",
+    "noPartners": "No alliances are in force on that date.",
+    "submitOperator": "Create booking",
+    "createdConfirmed": "Booking created and confirmed."
   },
   "availability": {
     "full": "Full",
@@ -406,6 +415,7 @@
     "updated": "Reservation updated.",
     "windowClosed": "The tour starts in less than 48 hours, so it can no longer be changed.",
     "editConfirmedHelp": "This reservation is confirmed. If you change it, it goes back to Requested and the operator has to confirm it again.",
+    "editDirectHelp": "The booking stays confirmed. If you change the date, time or pick-up place, you have to set the pick-up time again.",
     "action": {
       "confirm": "Confirm",
       "reject": "Reject",
@@ -490,7 +500,8 @@
     "help": {
       "FULL_AT_TOUR": "The operator collects the total and owes the commission to the reservant.",
       "COMMISSION_PREPAID": "The reservant already collected its commission; the operator collects only the balance.",
-      "CREDIT": "The reservant collected everything and pays the operator the total minus its commission at settlement."
+      "CREDIT": "The reservant collected everything and pays the operator the total minus its commission at settlement.",
+      "DIRECT": "Direct booking: the customer pays the operator in full and there is no commission."
     },
     "creditNotEnabled": "the alliance has no credit",
     "creditAvailable": "available: {{amount}}",
@@ -508,6 +519,7 @@
     "adjust": "Correct amount",
     "adjustTitle": "Correct final amount",
     "adjustHelp": "Administrators only. Use this when the final charge was different (for example, a negotiated cancellation fee) or to change or remove the commission. The amount can't be more than the total ({{total}}). The other company will see the reason.",
+    "adjustHelpDirect": "Administrators only. Use this when the final charge was different. The amount can't be more than the total ({{total}}).",
     "adjusted": "Amount corrected.",
     "adjustedBecause": "Corrected: {{reason}}",
     "commissionMode": "Reservant's commission",
@@ -576,6 +588,7 @@
   },
   "pickup": {
     "title": "Pick-up",
+    "customDirect": "At this address",
     "where": "Where do we pick up the customer?",
     "meetingPoint": "Meeting point",
     "type": {

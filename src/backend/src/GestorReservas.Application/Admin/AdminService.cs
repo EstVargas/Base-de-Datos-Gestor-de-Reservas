@@ -36,7 +36,7 @@ public sealed class AdminService(IAppDbContext db, ICurrentUser user)
     /// <summary>
     /// Reservas confirmadas por empresa y por mes, para cobrar la mensualidad (solo Super Admin). Cuenta las
     /// reservas CONFIRMED, COMPLETED y NO_SHOW (todas pasaron por confirmadas) según la fecha del tour. Cada reserva
-    /// suma a la operadora y a la reservante de su alianza.
+    /// suma a la operadora y a la reservante de su alianza; una directa, solo a la operadora.
     /// </summary>
     public async Task<IReadOnlyList<BillingRowDto>> BillingAsync(int year, CancellationToken ct)
     {
@@ -51,14 +51,21 @@ public sealed class AdminService(IAppDbContext db, ICurrentUser user)
             .Select(r => new
             {
                 r.TourDate.Month,
-                Operator = r.Alliance!.OperatorCompanyId,
-                Reservant = r.Alliance.ReservantCompanyId,
+                r.BranchId,
+                Operator = r.AllianceId == null ? (Guid?)null : r.Alliance!.OperatorCompanyId,
+                Reservant = r.AllianceId == null ? (Guid?)null : r.Alliance!.ReservantCompanyId,
                 r.NumberOfParticipants,
             })
             .ToListAsync(ct);
 
+        // En una reserva directa la sucursal es de la operadora. Se busca aparte para contar también las de sucursales eliminadas.
+        var directBranches = rows.Where(r => r.Operator is null).Select(r => r.BranchId).Distinct().ToList();
+        var branchCompany = await db.Branches.IgnoreQueryFilters().Where(b => directBranches.Contains(b.BranchId))
+            .ToDictionaryAsync(b => b.BranchId, b => b.CompanyId, ct);
+
         var perCompany = rows
-            .SelectMany(r => new[] { (r.Month, Company: r.Operator, r.NumberOfParticipants), (r.Month, Company: r.Reservant, r.NumberOfParticipants) })
+            .SelectMany(r => new[] { (r.Month, Company: r.Operator ?? branchCompany[r.BranchId], r.NumberOfParticipants), (r.Month, Company: r.Reservant ?? Guid.Empty, r.NumberOfParticipants) })
+            .Where(x => x.Company != Guid.Empty)
             .GroupBy(x => (x.Month, x.Company))
             .Select(g => (g.Key.Month, g.Key.Company, Count: g.Count(), People: g.Sum(x => x.NumberOfParticipants)))
             .ToList();

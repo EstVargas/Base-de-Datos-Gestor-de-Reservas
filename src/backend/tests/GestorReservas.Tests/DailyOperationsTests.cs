@@ -128,4 +128,20 @@ public sealed class DailyOperationsTests(DatabaseFixture fx) : IAsyncLifetime
         Assert.Equal(fx.Data.CompanyA, report.OperatorCompanyId);
         Assert.Equal(HttpStatusCode.BadRequest, (await (await fx.ClientAsync(SuperAdminEmail)).GetAsync(url)).StatusCode);
     }
+
+    [Fact]
+    public async Task Includes_direct_reservations_without_a_partner()
+    {
+        var s = await NewSetupAsync();
+        await PostAsync<ReservationDto>(s.Operator, "/api/reservations", new CreateReservationRequest(s.UsdSchedule, Day, null,
+            [new ParticipantRequest("Rosa", "Mata", null, "8888-1111", null)], null, new PickupRequest(Codes.Pickup.Custom, "Hotel Sol", null), "07:30"));
+        await BookAsync(s, s.UsdSchedule, 2, "CREDIT", "Hotel Sol", "07:30");
+
+        var report = (await ReportAsync(s.Operator))!;
+        var group = Assert.Single(report.Groups);
+        Assert.Equal((2, 3), (group.Lines.Count, group.People));
+        var direct = group.Lines.Single(l => l.ReservantName is null);
+        Assert.Equal(new OperationsMoney(100, 0, 100, 0, 0), direct.Money);
+        Assert.Equal(new OperationsMoney(300, 20, 100, 180, 0), report.Totals.Single().Money);
+    }
 }
