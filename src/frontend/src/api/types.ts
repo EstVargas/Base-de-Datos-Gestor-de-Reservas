@@ -326,6 +326,8 @@ export interface ReservationSummary {
   createdAt: string;
   pickup: Pickup;
   paymentMode: PaymentMode;
+  /** Lo que la operadora le cobra al cliente: total menos comisión si la reservante ya la cobró. */
+  balance: number;
 }
 
 /** Condiciones para reservar: comisión que aplica, modalidades de pago permitidas, crédito y política de cancelación. */
@@ -350,7 +352,7 @@ export interface BookingTerms {
 
 export interface ReservationPayment {
   paymentMode: PaymentMode;
-  /** Lo que la operadora cobra el día del tour. */
+  /** Balance que la operadora le cobra al cliente; cuando la reserva termina, lo que cobró según el cargo final. */
   dueAtTour: number;
   cancellationPolicy: CancellationPolicy;
   penaltyPercent: number | null;
@@ -536,4 +538,62 @@ export interface AuditEntry {
   previousValues: string | null;
   newValues: string | null;
   ipAddress: string | null;
+}
+
+/** Dinero en la moneda del tour. total = commissionCollected + balance + onCredit. */
+export interface OperationsMoney {
+  total: number;
+  commissionCollected: number;
+  /** Lo que el cliente le paga a la operadora el día del tour. */
+  balance: number;
+  /** Lo que la reservante le queda debiendo a la operadora. */
+  onCredit: number;
+  commissionOwed: number;
+  net: number;
+}
+
+export interface OperationsLine {
+  reservationId: string;
+  status: string;
+  startTime: string;
+  tourName: string;
+  reservantName: string | null;
+  branchName: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  people: number;
+  pickupNotes: string | null;
+  paymentMode: PaymentMode;
+  currencyCode: string;
+  money: OperationsMoney;
+}
+
+export interface OperationsGroup {
+  pickupType: 'PICKUP' | 'OWN_WAY' | null;
+  time: string | null;
+  place: string | null;
+  people: number;
+  lines: OperationsLine[];
+}
+
+export interface OperationsCurrencyTotal {
+  currencyCode: string;
+  reservations: number;
+  people: number;
+  money: OperationsMoney;
+  byMode: { paymentMode: PaymentMode; reservations: number; people: number; money: OperationsMoney }[];
+}
+
+/** Reporte de operaciones de un día de una operadora. */
+export interface DailyOperations {
+  date: string;
+  operatorCompanyId: string;
+  operatorName: string;
+  reservations: number;
+  people: number;
+  pendingReservations: number;
+  pendingPeople: number;
+  groups: OperationsGroup[];
+  cancelledWithCharge: OperationsLine[];
+  totals: OperationsCurrencyTotal[];
 }

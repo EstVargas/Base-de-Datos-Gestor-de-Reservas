@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQueryClient } from '@tanstack/react-query';
 import { api, refreshSession, session } from '../api/client';
 import type { AuthResult, UserProfile } from '../api/types';
+import { P } from './permissions';
 
 interface AuthState {
   user: UserProfile | null;
@@ -14,6 +15,12 @@ interface AuthState {
   can: (permission: string) => boolean;
   isSuperAdmin: boolean;
 }
+
+/**
+ * El rol de administrador de empresa es el mismo en operadoras y reservantes, pero solo la operadora confirma o rechaza.
+ * El servidor lo valida por reserva; aquí se evita mostrar botones y avisos que a una reservante no le sirven.
+ */
+const OPERATOR_ONLY = new Set<string>([P.reservationConfirm, P.reservationReject]);
 
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -63,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       reload,
-      can: (p) => perms.has(p),
+      can: (p) => perms.has(p) && !(user?.companyType === 'RESERVANT' && OPERATOR_ONLY.has(p)),
       isSuperAdmin: user?.role === 'SUPER_ADMIN',
     };
   }, [user, loading, login, logout, reload]);

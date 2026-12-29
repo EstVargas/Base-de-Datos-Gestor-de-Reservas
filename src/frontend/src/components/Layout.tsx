@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { LANGUAGES } from '../i18n';
+import { usePendingCount } from '../lib/pendingReservations';
 
 interface NavItem {
   to: string;
@@ -21,6 +22,7 @@ export function useNavItems(): NavItem[] {
     // Solo reserva una empresa reservante (o el Super Admin, que elige la empresa).
     { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) && (isSuperAdmin || user?.companyType === 'RESERVANT') },
     { to: '/reservations', label: t('nav.reservations'), show: can(P.reservationView) },
+    { to: '/operations', label: t('operations.title'), show: can(P.reservationView) && (isSuperAdmin || user?.companyType === 'OPERATOR') },
     // Gestión de tours: para quien crea o mantiene tours. Los agentes buscan tours desde Reservar.
     // El administrador de una reservante también tiene estos permisos, pero solo las operadoras tienen tours.
     {
@@ -58,10 +60,23 @@ export function LanguageSwitch() {
   );
 }
 
+/** Número rojo de lo que falta por confirmar. No muestra nada si no hay pendientes. */
+function PendingBadge({ count }: { count: number }) {
+  const { t } = useTranslation();
+  if (count === 0) return null;
+  return (
+    <span className="nav-badge">
+      <span aria-hidden>{count > 99 ? '99+' : count}</span>
+      <span className="sr-only">{t('nav.pendingCount', { count })}</span>
+    </span>
+  );
+}
+
 export function Layout() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
   const items = useNavItems();
+  const pendingCount = usePendingCount();
   const [open, setOpen] = useState(false);
   const location = useLocation();
 
@@ -74,6 +89,7 @@ export function Layout() {
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
             <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
+          <PendingBadge count={pendingCount} />
         </button>
         <NavLink to="/" className="brand">
           <img src="/favicon.svg" alt="" width="26" height="26" />
@@ -90,6 +106,7 @@ export function Layout() {
             <li key={i.to}>
               <NavLink to={i.to} end={i.end}>
                 {i.label}
+                {i.to === '/' ? <PendingBadge count={pendingCount} /> : null}
               </NavLink>
             </li>
           ))}

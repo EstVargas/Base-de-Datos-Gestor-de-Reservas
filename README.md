@@ -56,6 +56,7 @@ Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección
 | Tours y horarios | `/api/tours`, `/api/tours/{id}/schedules`, `/api/schedules/{id}`, `/api/schedules/{id}/exceptions` |
 | Disponibilidad | `GET /api/tours/{id}/availability?from=AAAA-MM-DD&to=AAAA-MM-DD` |
 | Reservas | `/api/reservations`, más `/confirm`, `/reject`, `/cancel`, `/complete`, `/no-show` |
+| Reportes | `GET /api/reports/daily-operations?date=AAAA-MM-DD` (operaciones del día de la operadora) |
 | Administración | `GET /api/catalogs` (roles y permisos), `GET /api/audit` (bitácora) |
 | Salud | `GET /health` |
 
