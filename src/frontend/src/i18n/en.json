@@ -77,6 +77,7 @@
     "currency": "Use the 3-letter code, like USD.",
     "notNegative": "Can't be negative.",
     "positive": "Must be more than 0.",
+    "max6Decimals": "Use up to 6 decimals.",
     "max100": "A percentage can't be over 100.",
     "endAfterStart": "Must be on or after the start date.",
     "time": "Use HH:mm, like 08:30.",

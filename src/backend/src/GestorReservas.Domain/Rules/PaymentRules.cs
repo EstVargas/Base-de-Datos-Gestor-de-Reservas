@@ -92,6 +92,9 @@ public static class PaymentRules
         Round(b.Charged * rate), Round(b.Commission * rate), Round(b.CollectedByReservant * rate),
         Round(b.CollectedByOperator * rate), Round(b.OperatorOwes * rate), Round(b.ReservantOwes * rate));
 
+    /// <summary>Decimales con que la base guarda el tipo de cambio (DECIMAL(18,6)).</summary>
+    public const int ExchangeRateDecimals = 6;
+
     /// <summary>
     /// Tipo de cambio para reservar en tourCurrency dentro de la alianza: unidades de la moneda de la alianza por 1
     /// unidad de tourCurrency. Null si la alianza no acepta esa moneda (FIXED solo acepta la suya).
