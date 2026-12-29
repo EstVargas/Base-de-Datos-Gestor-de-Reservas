@@ -101,6 +101,31 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         Assert.Equal(170, r.Payment.DueAtTour);
     }
 
+    [Theory]
+    [InlineData("FULL_AT_TOUR", 200)]
+    [InlineData("COMMISSION_PREPAID", 180)]
+    [InlineData("CREDIT", 0)]
+    public async Task The_list_and_the_detail_show_the_same_balance_to_both_companies(string mode, int balance)
+    {
+        // 2 personas a 100 con 10 % de comisión: total 200, comisión 20.
+        var s = await NewSetupAsync(credit: true);
+        var r = await BookOkAsync(s, 2, mode);
+        Assert.Equal((200m, 20m, (decimal)balance), (r.TotalPrice, r.CommissionAmount, r.Payment.DueAtTour));
+
+        var agent = await fx.ClientAsync(s.AgentEmail);
+        var url = $"/api/reservations?from={InTwoWeeks:yyyy-MM-dd}&to={InTwoWeeks:yyyy-MM-dd}&tourId={s.TourId}";
+        foreach (var client in new[] { agent, await fx.ClientAsync("operator.a@test.local") })
+        {
+            var row = Assert.Single((await client.GetFromJsonAsync<PagedResult<ReservationSummary>>(url))!.Items);
+            Assert.Equal((200m, (decimal)balance), (row.TotalPrice, row.Balance));
+        }
+
+        // Cancelada sin cargo: ya no queda balance por cobrar.
+        var cancelled = await ActAsync(agent, r.ReservationId, "cancel", new ReasonRequest("No viaja"));
+        Assert.Equal((0m, 0m), (cancelled.Payment.ChargedAmount!.Value, cancelled.Payment.DueAtTour));
+        Assert.Equal(0, Assert.Single((await agent.GetFromJsonAsync<PagedResult<ReservationSummary>>(url))!.Items).Balance);
+    }
+
     [Fact]
     public async Task Credit_needs_the_alliance_to_allow_it_and_stays_under_the_limit()
     {

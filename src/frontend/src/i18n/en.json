@@ -490,7 +490,14 @@
     },
     "creditNotEnabled": "the alliance has no credit",
     "creditAvailable": "available: {{amount}}",
-    "dueAtTour": "Collected on tour day",
+    "short": {
+      "FULL_AT_TOUR": "Pays all at the tour",
+      "COMMISSION_PREPAID": "Commission collected",
+      "CREDIT": "Credit"
+    },
+    "balance": "Balance",
+    "balanceAtTour": "Balance to collect on the tour day",
+    "commissionCollected": "Commission already collected",
     "charged": "Final amount charged",
     "penalty": "{{percent}}% charge",
     "finalCommission": "Final commission",

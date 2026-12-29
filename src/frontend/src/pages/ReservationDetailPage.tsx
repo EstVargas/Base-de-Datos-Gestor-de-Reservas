@@ -388,8 +388,22 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
           <strong>{t(`payment.mode.${p.paymentMode}`)}</strong>
           <div className="muted small">{t(`payment.help.${p.paymentMode}`)}</div>
         </dd>
-        <dt>{t('payment.dueAtTour')}</dt>
-        <dd>{money(p.dueAtTour)}</dd>
+        {p.chargedAmount === null ? (
+          <>
+            {p.paymentMode === 'COMMISSION_PREPAID' ? (
+              <>
+                <dt>{t('reservation.total')}</dt>
+                <dd>{money(r.totalPrice)}</dd>
+                <dt>{t('payment.commissionCollected')}</dt>
+                <dd>− {money(r.commissionAmount)}</dd>
+              </>
+            ) : null}
+            <dt>{t('payment.balanceAtTour')}</dt>
+            <dd>
+              <strong>{money(p.dueAtTour)}</strong>
+            </dd>
+          </>
+        ) : null}
         <dt>{t('policy.title')}</dt>
         <dd className="small">
           <PolicySummary policy={p.cancellationPolicy} />
@@ -406,6 +420,10 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
             <dd>
               {money(p.finalCommission)}
               <span className="muted small"> ({p.commissionOverridden ? t('payment.commissionSetByAdmin') : t('payment.commissionProportional')})</span>
+            </dd>
+            <dt>{t('accounts.collectedByOperator')}</dt>
+            <dd>
+              <strong>{money(p.dueAtTour)}</strong>
             </dd>
             <dt>{t('accounts.operatorOwes')}</dt>
             <dd>{money(p.operatorOwes)}</dd>

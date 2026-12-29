@@ -20,6 +20,15 @@ public sealed record LedgerRow(
     /// <summary>En la moneda de la reserva.</summary>
     public ReservationBalance Balance => PaymentRules.Balance(PaymentMode, Total, CommissionAmount, Charged, CommissionOverride);
 
+    /// <summary>
+    /// Balance que la operadora le cobra al cliente, en la moneda de la reserva. Mientras la reserva sigue abierta, lo que
+    /// falta por cobrar el día del tour; cuando termina, lo que la operadora cobró de verdad (cancelar sin cargo deja 0).
+    /// </summary>
+    public decimal OperatorCollects =>
+        PaymentRules.Settleable.Contains(Status) || Status == Codes.Reservation.Rejected
+            ? Balance.CollectedByOperator
+            : PaymentRules.DueAtTour(PaymentMode, Total, CommissionAmount);
+
     /// <summary>Moneda en que se liquida: la de la alianza al reservar (las reservas anteriores, su propia moneda).</summary>
     public string Currency => SettlementCurrencyCode ?? CurrencyCode;
     public decimal Rate => ExchangeRate ?? 1m;
