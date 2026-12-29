@@ -94,9 +94,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasMany(x => x.Branches).WithOne(x => x.Company).HasForeignKey(x => x.CompanyId);
             SoftDelete(e);
             // La propia empresa y las que tienen una alianza con ella (para ver nombres de socios).
+            // Una alianza pendiente o rechazada no da acceso a nada: la otra empresa todavía no aceptó.
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
-                || Alliances.Any(a => (a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId)
-                    || (a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId)));
+                || Alliances.Any(a => Codes.Alliance.Accepted.Contains(a.AllianceStatus!.Code)
+                    && ((a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId)
+                        || (a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId))));
         });
         b.Entity<Branch>(e =>
         {
@@ -106,7 +108,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             SoftDelete(e);
             // La operadora ve las sucursales de sus reservantes aliadas (de dónde viene cada reserva).
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
-                || Alliances.Any(a => a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId));
+                || Alliances.Any(a => a.ReservantCompanyId == x.CompanyId && a.OperatorCompanyId == TenantId
+                    && Codes.Alliance.Accepted.Contains(a.AllianceStatus!.Code)));
         });
         b.Entity<Alliance>(e =>
         {
@@ -173,7 +176,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.Property(x => x.NoShowPenaltyPercent).HasPrecision(5, 2);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.OperatorCompanyId == TenantId
-                || Alliances.Any(a => a.OperatorCompanyId == x.OperatorCompanyId && a.ReservantCompanyId == TenantId));
+                || Alliances.Any(a => a.OperatorCompanyId == x.OperatorCompanyId && a.ReservantCompanyId == TenantId
+                    && Codes.Alliance.Accepted.Contains(a.AllianceStatus!.Code)));
         });
         // La lista de una operadora la ven ella y sus reservantes aliadas (para mostrar lo que incluye un tour).
         b.Entity<InclusionItem>(e =>
@@ -182,7 +186,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasKey(x => x.InclusionItemId);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId
-                || Alliances.Any(a => a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId));
+                || Alliances.Any(a => a.OperatorCompanyId == x.CompanyId && a.ReservantCompanyId == TenantId
+                    && Codes.Alliance.Accepted.Contains(a.AllianceStatus!.Code)));
         });
         b.Entity<TourInclusion>(e =>
         {

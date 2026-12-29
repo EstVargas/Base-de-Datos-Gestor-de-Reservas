@@ -101,6 +101,20 @@ export interface Alliance {
   secondaryCurrencyCode: string | null;
   /** Unidades de currencyCode por 1 unidad de secondaryCurrencyCode. */
   exchangeRate: number | null;
+  /** Huella de las condiciones; se devuelve al aceptar para confirmar que son las que se revisaron. */
+  termsToken: string;
+}
+
+/** Un cambio de condiciones en una alianza ya aceptada. */
+export interface AllianceChange {
+  allianceId: string;
+  operatorName: string;
+  reservantCompanyId: string;
+  occurredAt: string;
+  field: string;
+  tourName: string | null;
+  previous: string | null;
+  current: string | null;
 }
 
 export type CurrencyMode = 'FIXED' | 'EXCHANGE_RATE';

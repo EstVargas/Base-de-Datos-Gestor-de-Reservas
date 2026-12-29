@@ -48,6 +48,7 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var alliance = await PostAsync<AllianceDto>(adminA, "/api/alliances", new AllianceRequest(
             null, company.CompanyId, commissionType, commissionValue, currency, today, today.AddDays(60), null, credit, creditLimit, "WEEKLY",
             currencyMode, secondary, rate));
+        await AcceptAsync(await fx.ClientAsync(admin), alliance);
 
         var op = await fx.ClientAsync("operator.a@test.local");
         var tour = await PostAsync<TourDto>(op, "/api/tours", new TourRequest(null, code, "Tour " + code, null, 120, null, null));

@@ -137,8 +137,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
         // La operadora A crea la alianza con B: 10 % de comisión, vigente 60 días.
         var adminA = await ClientAsync("admin.a@test.local");
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        Data.AllianceAB = (await PostAsync<AllianceDto>(adminA, "/api/alliances", new AllianceRequest(
-            null, Data.CompanyB, "PERCENTAGE", 10m, "USD", today, today.AddDays(60), null))).AllianceId;
+        var alliance = await PostAsync<AllianceDto>(adminA, "/api/alliances", new AllianceRequest(
+            null, Data.CompanyB, "PERCENTAGE", 10m, "USD", today, today.AddDays(60), null));
+        Data.AllianceAB = alliance.AllianceId;
+        await AcceptAsync(await ClientAsync("admin.b@test.local"), alliance);
 
         // El operador crea y publica un tour.
         var op = await ClientAsync("operator.a@test.local");
@@ -155,6 +157,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
         return await PostAsync<ScheduleDto>(op, $"/api/tours/{Data.TourId}/schedules",
             new ScheduleRequest(start, capacity, price, "USD", days ?? EveryDay));
     }
+
+    /// <summary>El administrador de la reservante acepta la alianza con las condiciones que ve.</summary>
+    public static Task<AllianceDto> AcceptAsync(HttpClient reservantAdmin, AllianceDto alliance) =>
+        PostAsync<AllianceDto>(reservantAdmin, $"/api/alliances/{alliance.AllianceId}/accept", new AcceptAllianceRequest(alliance.TermsToken));
 
     public static async Task<T> PostAsync<T>(HttpClient client, string url, object body)
     {

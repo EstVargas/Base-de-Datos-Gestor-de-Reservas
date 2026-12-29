@@ -141,6 +141,7 @@ const STATUS_TONE: Record<string, string> = {
   CONFIRMED: 'green',
   COMPLETED: 'blue',
   REQUESTED: 'amber',
+  PENDING: 'amber',
   INACTIVE: 'gray',
   FINISHED: 'gray',
   SUSPENDED: 'amber',
