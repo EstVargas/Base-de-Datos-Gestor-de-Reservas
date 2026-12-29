@@ -328,6 +328,7 @@
     "changeDate": "Change date",
     "pricePerPerson": "{{price}} per person",
     "mainContact": "Main contact",
+    "emailHint": "The confirmation and reservation notices are sent here.",
     "participantN": "Participant {{n}}",
     "participantNotes": "Notes (allergies, mobility, etc.)",
     "notesPlaceholder": "Optional",

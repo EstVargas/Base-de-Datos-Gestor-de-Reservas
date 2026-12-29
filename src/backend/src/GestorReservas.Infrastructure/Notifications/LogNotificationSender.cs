@@ -4,8 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace GestorReservas.Infrastructure.Notifications;
 
 /// <summary>
-/// Emisor del MVP: no manda nada, solo deja el aviso en el log. Cuando haya correo (SMTP, SendGrid) o WhatsApp,
-/// se registra otro <see cref="INotificationSender"/> en DependencyInjection.
+/// Se usa cuando no hay servidor de correo configurado (Smtp:Host): no manda nada, solo deja el aviso en el log.
 /// </summary>
 public sealed class LogNotificationSender(ILogger<LogNotificationSender> logger) : INotificationSender
 {

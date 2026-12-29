@@ -52,3 +52,7 @@ La dirección de empresas y sucursales ya existía en la base; ahora la aplicaci
 Solo el administrador de la empresa maneja la lista y marca lo que incluye cada tour (permiso nuevo `tour.includes`). También puede crear, editar y eliminar tours y sus horarios. En una base que ya existe: ejecutar `schema/10_Incluye.sql` y otra vez `seed/01_Catalogos.sql`.
 
 Los scripts de `schema/` se ejecutan en orden de nombre (01 a 10), sin `99_Validacion.sql`.
+
+## Avisos al cliente y de no show
+
+No cambia el esquema: `seed/02_Plantillas.sql` agrega las plantillas de los correos al cliente (confirmada, cambio de hora de pick up, cancelada y no show) y la de no show para la reservante. En una base que ya existe hay que ejecutar otra vez `seed/02_Plantillas.sql`; sin esas plantillas los avisos nuevos no se crean (el instalador del servidor lo hace solo).

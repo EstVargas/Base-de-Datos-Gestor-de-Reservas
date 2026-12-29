@@ -34,6 +34,14 @@ dotnet user-secrets set --project src/GestorReservas.Api "Bootstrap:SuperAdminPa
 dotnet run --project src/GestorReservas.Api
 ```
 
+Para que los avisos de reservas salgan por correo (opcional; sin esto solo se anotan en el log):
+
+```bash
+dotnet user-secrets set --project src/GestorReservas.Api "Smtp:Host" "smtp.gmail.com"
+dotnet user-secrets set --project src/GestorReservas.Api "Smtp:User" "tu@gmail.com"
+dotnet user-secrets set --project src/GestorReservas.Api "Smtp:Password" "<contraseña de aplicación>"
+```
+
 Al arrancar, si no existe ningún Super Administrador, se crea con esos datos. Después se pueden borrar los dos valores `Bootstrap`.
 
 Con la API corriendo, abrir **http://localhost:5135/scalar** en el navegador: lista todos los endpoints y permite probarlos.
@@ -84,4 +92,4 @@ Ver [deploy/README.md](deploy/README.md): un solo comando instala SQL Server Exp
 
 ## Licencias
 
-Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial (backend: .NET, EF Core, Scalar, xUnit, Testcontainers; web: React, React Router, TanStack Query, React Hook Form, Zod, i18next, Vite; servidor: Docker Engine y Caddy, Apache 2.0). SQL Server Express es gratis en producción. No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.
+Todas las dependencias son MIT o Apache 2.0, aptas para un producto comercial (backend: .NET, EF Core, Scalar, MailKit, xUnit, Testcontainers; web: React, React Router, TanStack Query, React Hook Form, Zod, i18next, Vite; servidor: Docker Engine y Caddy, Apache 2.0). SQL Server Express es gratis en producción. No usar MediatR, AutoMapper, FluentAssertions 8+ ni MassTransit 9+, que hoy requieren licencia paga.

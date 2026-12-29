@@ -274,9 +274,10 @@ public sealed class ReservationService(
                 r.PickupTime = ParsePickupTime(req?.PickupTime, r.TourSchedule!.StartTime);
             r.ConfirmationDate = clock.UtcNow;
             await notifications.QueueAsync(r.ReservationId, NotificationEvents.Confirmed, ReservantEmail(r), ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerConfirmed, ct);
         }, ct);
 
-    /// <summary>La operadora cambia la hora de pick up de una reserva ya confirmada. Se avisa a la reservante.</summary>
+    /// <summary>La operadora cambia la hora de pick up de una reserva ya confirmada. Se avisa a la reservante y al cliente, que ya tenía la hora anterior.</summary>
     public async Task<ReservationDto> SetPickupTimeAsync(Guid id, PickupTimeRequest req, CancellationToken ct)
     {
         var r = await LoadAsync(id, ct);
@@ -289,6 +290,7 @@ public sealed class ReservationService(
             throw new BusinessRuleException("already_started", "The tour already started.");
         r.PickupTime = ParsePickupTime(req.PickupTime, r.TourSchedule.StartTime);
         await notifications.QueueAsync(r.ReservationId, NotificationEvents.Modified, ReservantEmail(r), ct);
+        await NotifyCustomerAsync(r, NotificationEvents.CustomerPickupChanged, ct);
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
@@ -317,7 +319,9 @@ public sealed class ReservationService(
             r.ChargedAmount = PaymentRules.DefaultCharge(Cancelled, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
             r.CancellationDate = clock.UtcNow;
             r.CancellationReason = req.Reason!.Trim();
-            await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled, r.Alliance!.OperatorCompany!.Email, ct);
+            await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled,
+                [r.Alliance!.OperatorCompany!.Email, ReservantEmail(r)], ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerCancelled, ct);
         }, ct);
     }
 
@@ -334,6 +338,8 @@ public sealed class ReservationService(
             await EnsureStarted(r);
             r.PenaltyPercent = CancellationPolicy.FromJson(r.CancellationPolicySnapshot).NoShowPenaltyPercent;
             r.ChargedAmount = PaymentRules.DefaultCharge(NoShow, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
+            await notifications.QueueAsync(r.ReservationId, NotificationEvents.NoShow, ReservantEmail(r), ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerNoShow, ct);
         }, ct);
 
     /// <summary>
@@ -593,6 +599,10 @@ public sealed class ReservationService(
             throw new BusinessRuleException("not_started", "The tour hasn't started yet.");
         return Task.CompletedTask;
     }
+
+    /// <summary>Avisa a todos los correos escritos en los participantes de la reserva.</summary>
+    private Task NotifyCustomerAsync(Reservation r, string eventType, CancellationToken ct) =>
+        notifications.QueueAsync(r.ReservationId, eventType, r.Participants.Select(p => p.Email), ct);
 
     private static string? ReservantEmail(Reservation r) => r.Branch?.Email ?? r.Alliance?.ReservantCompany?.Email;
 

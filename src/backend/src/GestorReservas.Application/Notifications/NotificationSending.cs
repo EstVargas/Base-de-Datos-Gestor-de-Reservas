@@ -8,12 +8,20 @@ public sealed record NotificationMessage(
     Guid NotificationId, Guid ReservationId, string Channel, string Recipient, string? Subject, string Body);
 
 /// <summary>
-/// Canal de envío (correo, WhatsApp). En el MVP solo existe el que escribe en el log; un emisor real se agrega
-/// después registrando otra implementación, sin tocar la lógica de reservas.
+/// Canal de envío. Hoy: correo por SMTP, o solo el log si no hay servidor de correo configurado. Otro canal
+/// (WhatsApp) se agrega registrando otra implementación, sin tocar la lógica de reservas.
 /// </summary>
 public interface INotificationSender
 {
     Task SendAsync(NotificationMessage message, CancellationToken ct);
+}
+
+/// <summary>El aviso no salió, pero puede salir más tarde: servidor caído, clave vencida, buzón ocupado.</summary>
+/// <param name="serverUnavailable">Falló el servidor, no el destinatario: no vale la pena seguir con los demás ahora.</param>
+public sealed class TransientNotificationException(string message, bool serverUnavailable, Exception? inner = null)
+    : Exception(message, inner)
+{
+    public bool ServerUnavailable { get; } = serverUnavailable;
 }
 
 /// <summary>Toma los avisos PENDING de la tabla Notification, los arma con su plantilla y los envía.</summary>
@@ -21,7 +29,13 @@ public sealed class NotificationDispatcher(IAppDbContext db, INotificationSender
 {
     public const int BatchSize = 50;
 
-    /// <summary>Envía hasta <see cref="BatchSize"/> avisos pendientes. Devuelve cuántos procesó.</summary>
+    /// <summary>Cuánto se reintenta un aviso con fallas temporales antes de dejarlo en ERROR.</summary>
+    public static readonly TimeSpan RetryFor = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Envía hasta <see cref="BatchSize"/> avisos pendientes. Devuelve cuántos cerró (SENT o ERROR); los que fallaron
+    /// por algo temporal siguen PENDING y no cuentan, así el que llama no se queda dando vueltas.
+    /// </summary>
     public async Task<int> SendPendingAsync(CancellationToken ct)
     {
         var pending = await db.Notifications.IgnoreQueryFilters()
@@ -42,8 +56,10 @@ public sealed class NotificationDispatcher(IAppDbContext db, INotificationSender
             .GroupBy(h => h.ReservationId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.ChangedAt).First().Notes);
 
+        var closed = 0;
         foreach (var n in pending)
         {
+            var serverUnavailable = false;
             try
             {
                 var values = Placeholders(n.Reservation!, lastNotes.GetValueOrDefault(n.ReservationId), n.NotificationTemplate!.LanguageCode);
@@ -53,16 +69,28 @@ public sealed class NotificationDispatcher(IAppDbContext db, INotificationSender
                 n.Status = "SENT";
                 n.SentAt = clock.UtcNow;
                 n.ErrorMessage = null;
+                closed++;
+            }
+            catch (TransientNotificationException ex) when (clock.UtcNow - n.CreatedAt < RetryFor)
+            {
+                n.ErrorMessage = Truncate(ex.Message);
+                serverUnavailable = ex.ServerUnavailable;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 n.Status = "ERROR";
-                n.ErrorMessage = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
+                n.ErrorMessage = Truncate(ex.Message);
+                closed++;
             }
+            // Se guarda uno por uno, y sin cancelar: si la API se apaga a medias, lo ya enviado no se repite.
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (serverUnavailable)
+                break;
         }
-        await db.SaveChangesAsync(ct);
-        return pending.Count;
+        return closed;
     }
+
+    private static string Truncate(string s) => s.Length > 1000 ? s[..1000] : s;
 
     /// <summary>Código corto que se muestra al cliente: los primeros 8 caracteres del id.</summary>
     public static string ShortCode(Guid id) => id.ToString("N")[..8].ToUpperInvariant();
@@ -75,8 +103,17 @@ public sealed class NotificationDispatcher(IAppDbContext db, INotificationSender
         ["TourDate"] = r.TourDate.ToString("yyyy-MM-dd"),
         ["StartTime"] = r.TourSchedule?.StartTime.ToString("HH:mm") ?? "",
         ["Participants"] = r.NumberOfParticipants.ToString(),
+        ["OperatorName"] = r.TourSchedule?.Tour?.OperatorCompany?.CommercialName ?? "",
+        ["OperatorContact"] = OperatorContact(r.TourSchedule?.Tour?.OperatorCompany),
         ["Reason"] = r.CancellationReason ?? reason ?? "",
     };
+
+    /// <summary>"Nombre: teléfono / correo", o solo el nombre si la operadora no los tiene registrados.</summary>
+    private static string OperatorContact(Domain.Entities.Company? c)
+    {
+        var contact = string.Join(" / ", new[] { c?.Phone, c?.Email }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return contact == "" ? c?.CommercialName ?? "" : $"{c!.CommercialName}: {contact}";
+    }
 
     /// <summary>Una frase con el pick up, en el idioma de la plantilla. Vacía en reservas anteriores al bloque 9.</summary>
     public static string PickupInfo(Domain.Entities.Reservation r, string? language)

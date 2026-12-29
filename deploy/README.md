@@ -8,7 +8,7 @@ Una sola instalación sirve a todas las empresas clientes (SaaS). Los clientes e
 |---|---|
 | `sql` | SQL Server 2022 Express (gratis, hasta 10 GB por base). Los datos viven en el volumen `sqldata`. No se expone a internet. |
 | `db-init` | Corre en cada arranque: crea la base si falta, aplica `database/schema` y `database/seed` (solo agrega lo que falta) y crea el usuario de la API, que solo lee y escribe datos. |
-| `api` | La API (.NET 10). Logs en JSON con el `CorrelationId` de cada petición. Envía los avisos pendientes cada 30 segundos (por ahora solo los anota en el log). |
+| `api` | La API (.NET 10). Logs en JSON con el `CorrelationId` de cada petición. Envía los avisos pendientes cada 30 segundos por correo si `SMTP_HOST` está configurado; si no, solo los anota en el log. |
 | `web` | Caddy: sirve la aplicación web, pasa `/api` a la API y saca el certificado HTTPS gratis con Let's Encrypt. |
 | `backup` | Respaldo completo todos los días a las 3 a. m. de Costa Rica; guarda 14 días. |
 
@@ -80,6 +80,7 @@ Sirve también para pasar al servidor una base que hoy está en su PC con Window
 - `SQL_SA_PASSWORD`: administrador de SQL Server. Solo lo usan `db-init`, `backup` y `restore.sh`.
 - `APP_DB_USER` y `APP_DB_PASSWORD`: el usuario de la API, sin permiso para cambiar tablas.
 - `JWT_SIGNING_KEY`: firma las sesiones. Si cambia, todos vuelven a iniciar sesión.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` y `SMTP_FROM_NAME`: la cuenta de correo que envía los avisos. Sirve cualquier proveedor con SMTP. Con Gmail: `smtp.gmail.com`, puerto 587, su correo y una **contraseña de aplicación** (no la contraseña normal). Si el `.env` es de una versión anterior, agregue estas líneas a mano. Si el servidor de correo falla, cada aviso se reintenta durante 24 horas; el error queda en la columna `ErrorMessage` de la tabla `Notification`.
 - `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD`: solo se usan si todavía no hay un Super Admin. Puede borrar la contraseña de este archivo después de la primera instalación.
 
 ## Probar en su PC con Windows
