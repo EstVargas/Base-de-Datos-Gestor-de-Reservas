@@ -52,3 +52,7 @@ La dirección de empresas y sucursales ya existía en la base; ahora la aplicaci
 Solo el administrador de la empresa maneja la lista y marca lo que incluye cada tour (permiso nuevo `tour.includes`). También puede crear, editar y eliminar tours y sus horarios. En una base que ya existe: ejecutar `schema/10_Incluye.sql` y otra vez `seed/01_Catalogos.sql`.
 
 Los scripts de `schema/` se ejecutan en orden de nombre (01 a 10), sin `99_Validacion.sql`.
+
+## Alianzas con aceptación
+
+No cambia el esquema: solo agrega los estados `PENDING` y `REJECTED` al catálogo `AllianceStatus`. En una base que ya existe hay que ejecutar otra vez `seed/01_Catalogos.sql` antes de usar la versión nueva de la API (el instalador del servidor lo hace solo). Las alianzas que ya existían siguen activas.

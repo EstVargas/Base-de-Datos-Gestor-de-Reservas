@@ -6,6 +6,7 @@ import type { Paged, ReservationSummary } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Card, ErrorBanner, Loading, PageHeader } from '../components/ui';
+import { AllianceAlerts } from '../components/AllianceAlerts';
 import { useNavItems } from '../components/Layout';
 import { addDays, today, useFormat } from '../lib/format';
 import { ReservationTable } from './ReservationsPage';
@@ -36,6 +37,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader title={t('home.greeting', { name: user?.firstName })} subtitle={fmt.date(d)} />
+      <AllianceAlerts linkToPage />
 
       {canView ? (
         <>

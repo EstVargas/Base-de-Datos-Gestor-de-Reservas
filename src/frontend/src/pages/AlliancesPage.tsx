@@ -9,6 +9,7 @@ import type { Alliance, AllianceInput, CompanyOption, Paged, TourCommission, Tou
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, DataTable, ErrorBanner, Field, Loading, Modal, PageHeader, StatusChanger } from '../components/ui';
+import { AllianceAlerts } from '../components/AllianceAlerts';
 import { CurrencyInput } from '../components/inputs';
 import { applyServerErrors } from '../lib/forms';
 import { addDays, today, useFormat } from '../lib/format';
@@ -30,6 +31,16 @@ export function AlliancesPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['alliances'] });
   const canManage = (a?: Alliance) =>
     can(P.companyUpdate) && (isSuperAdmin || !a || a.operatorCompanyId === user?.companyId);
+  // Solo la reservante contesta una alianza pendiente; ni el Super Admin puede aceptar por ella.
+  const canAnswer = (a: Alliance) => a.status === 'PENDING' && can(P.companyUpdate) && a.reservantCompanyId === user?.companyId;
+  const answer = useMutation({
+    mutationFn: ({ a, action }: { a: Alliance; action: 'accept' | 'reject' | 'withdraw' }) =>
+      action === 'withdraw'
+        ? api.del(`/api/alliances/${a.allianceId}`)
+        : api.post(`/api/alliances/${a.allianceId}/${action}`, action === 'accept' ? { termsToken: a.termsToken } : undefined),
+    // También si falla: si las condiciones cambiaron, la tabla muestra las nuevas.
+    onSettled: () => qc.invalidateQueries(),
+  });
   // Solo la operadora (o el Super Admin) crea alianzas.
   const canCreate = can(P.companyUpdate) && (isSuperAdmin || user?.companyId != null);
 
@@ -46,17 +57,18 @@ export function AlliancesPage() {
           ) : null
         }
       />
+      <AllianceAlerts />
       <div className="filters">
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{t('common.allStatuses')}</option>
-          {['ACTIVE', 'SUSPENDED', 'FINISHED'].map((s) => (
+          {['PENDING', 'ACTIVE', 'SUSPENDED', 'FINISHED', 'REJECTED'].map((s) => (
             <option key={s} value={s}>
               {t(`status.${s}`)}
             </option>
           ))}
         </select>
       </div>
-      <ErrorBanner error={list.error} />
+      <ErrorBanner error={list.error ?? answer.error} />
       {list.isPending ? (
         <Loading />
       ) : (
@@ -113,7 +125,8 @@ export function AlliancesPage() {
                 <StatusChanger
                   current={a.status}
                   options={['ACTIVE', 'SUSPENDED', 'FINISHED']}
-                  disabled={!canManage(a)}
+                  // Pendiente la contesta la reservante; finalizada o rechazada no se reabre.
+                  disabled={!canManage(a) || !['ACTIVE', 'SUSPENDED'].includes(a.status)}
                   onChange={async (s) => {
                     await api.post(`/api/alliances/${a.allianceId}/status`, { status: s });
                     refresh();
@@ -125,8 +138,22 @@ export function AlliancesPage() {
               header: '',
               className: 'actions-cell',
               cell: (a) =>
-                canManage(a) ? (
+                canAnswer(a) ? (
                   <>
+                    <Button variant="primary" busy={answer.isPending} onClick={() => answer.mutate({ a, action: 'accept' })}>
+                      {t('alliance.accept')}
+                    </Button>
+                    <Button variant="ghost" busy={answer.isPending} onClick={() => answer.mutate({ a, action: 'reject' })}>
+                      {t('alliance.reject')}
+                    </Button>
+                  </>
+                ) : canManage(a) && a.status !== 'REJECTED' ? (
+                  <>
+                    {a.status === 'PENDING' ? (
+                      <Button variant="ghost" busy={answer.isPending} onClick={() => answer.mutate({ a, action: 'withdraw' })}>
+                        {t('alliance.withdraw')}
+                      </Button>
+                    ) : null}
                     <Button variant="ghost" onClick={() => setTourCommissions(a)}>
                       {t('alliance.byTour')}
                     </Button>
@@ -362,6 +389,7 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
 
   return (
     <form onSubmit={submit} noValidate className="form">
+      {initial ? null : <p className="muted">{t('alliance.newHelp')}</p>}
       <ErrorBanner error={error} />
       <div className="form-grid">
         {isSuperAdmin ? (

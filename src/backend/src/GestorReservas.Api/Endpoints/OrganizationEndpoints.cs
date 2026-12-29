@@ -65,5 +65,16 @@ public static class OrganizationEndpoints
             s.SetTourCommissionsAsync(id, r, ct)).RequirePermission(Permissions.CompanyUpdate);
         alliances.MapPost("/{id:guid}/status", (Guid id, StatusRequest r, AllianceService s, CancellationToken ct) =>
             s.SetStatusAsync(id, r, ct)).RequirePermission(Permissions.CompanyUpdate);
+        alliances.MapGet("/changes", (int? days, AllianceService s, CancellationToken ct) =>
+            s.ChangesAsync(days ?? 30, ct)).RequirePermission(Permissions.CompanyView);
+        alliances.MapPost("/{id:guid}/accept", (Guid id, AcceptAllianceRequest r, AllianceService s, CancellationToken ct) =>
+            s.AcceptAsync(id, r, ct)).RequirePermission(Permissions.CompanyUpdate);
+        alliances.MapPost("/{id:guid}/reject", (Guid id, AllianceService s, CancellationToken ct) =>
+            s.RejectAsync(id, ct)).RequirePermission(Permissions.CompanyUpdate);
+        alliances.MapDelete("/{id:guid}", async (Guid id, AllianceService s, CancellationToken ct) =>
+        {
+            await s.WithdrawAsync(id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.CompanyUpdate);
     }
 }
