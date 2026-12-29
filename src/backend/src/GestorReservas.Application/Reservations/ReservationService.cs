@@ -604,7 +604,9 @@ public sealed class ReservationService(
     private Task NotifyCustomerAsync(Reservation r, string eventType, CancellationToken ct) =>
         notifications.QueueAsync(r.ReservationId, eventType, r.Participants.Select(p => p.Email), ct);
 
-    private static string? ReservantEmail(Reservation r) => r.Branch?.Email ?? r.Alliance?.ReservantCompany?.Email;
+    /// <summary>Sin alianza (reserva directa de la operadora) no hay reservante a quién avisar.</summary>
+    private static string? ReservantEmail(Reservation r) =>
+        r.Alliance is null ? null : r.Branch?.Email ?? r.Alliance.ReservantCompany?.Email;
 
     private static void RequireReason(ReasonRequest req) => new Validator()
         .Required(req.Reason, "reason", 500)
