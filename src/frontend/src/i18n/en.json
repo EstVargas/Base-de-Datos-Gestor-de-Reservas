@@ -110,7 +110,7 @@
     "self_status": "You can't change your own status.",
     "tour_not_active": "The tour is not published.",
     "wrong_company_type": "The company type doesn't allow this.",
-    "alliance_overlap": "There is already an alliance between these companies for those dates.",
+    "alliance_overlap": "There is already an active or pending alliance between these companies for those dates.",
     "branch_in_use": "The branch has users or reservations and can't be deleted. You can deactivate it.",
     "capacity_below_reserved": "Capacity can't go below the seats already booked.",
     "duplicate_code": "That code already exists.",
@@ -124,7 +124,11 @@
     "not_final": "Only completed, cancelled or no-show reservations have a final charge.",
     "nothing_to_settle": "There are no finished reservations pending settlement in that period.",
     "period_not_closed": "A settlement can only include tours up to today.",
-    "currency_not_allowed": "This alliance doesn't work in this tour's currency."
+    "currency_not_allowed": "This alliance doesn't work in this tour's currency.",
+    "alliance_not_accepted": "The reservant company hasn't accepted this alliance yet.",
+    "alliance_not_pending": "This alliance is no longer waiting for an answer.",
+    "alliance_closed": "This alliance is closed. Create a new one for the reservant company to accept.",
+    "alliance_terms_changed": "The operator changed the terms. Review them again before accepting."
   },
   "status": {
     "ACTIVE": "Active",
@@ -140,7 +144,8 @@
     "NO_SHOW": "No-show",
     "PROPOSED": "Proposed",
     "ACCEPTED": "Reconciled",
-    "PAID": "Paid"
+    "PAID": "Paid",
+    "PENDING": "Pending"
   },
   "role": {
     "SUPER_ADMIN": "Super Admin",
@@ -214,7 +219,30 @@
     "secondaryCurrency": "Second currency",
     "exchangeRate": "Exchange rate",
     "exchangeRateHint": "How many {{main}} 1 {{secondary}} is worth. Balances and settlements are in {{main}}.",
-    "currencyLocked": "Only the Super Admin can change the currency."
+    "currencyLocked": "Only the Super Admin can change the currency.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "withdraw": "Withdraw",
+    "review": "Review",
+    "newHelp": "The alliance stays pending until the reservant company's administrator accepts it.",
+    "pendingNotice_one": "You have an alliance to accept:",
+    "pendingNotice_other": "You have {{count}} alliances to accept:",
+    "changesNotice": "Changes to your alliances in the last 30 days",
+    "changeNone": "none",
+    "changeYes": "Yes",
+    "changeField": {
+      "CommissionType": "commission type",
+      "CommissionValue": "commission",
+      "CreditEnabled": "credit sales",
+      "CreditLimit": "credit limit",
+      "StartDate": "start",
+      "EndDate": "end",
+      "SettlementPeriod": "settlement period",
+      "CurrencyCode": "currency",
+      "CurrencyMode": "currency mode",
+      "SecondaryCurrencyCode": "second currency",
+      "ExchangeRate": "exchange rate"
+    }
   },
   "user": {
     "new": "New user",

@@ -110,7 +110,7 @@
     "self_status": "No puede cambiar su propio estado.",
     "tour_not_active": "El tour no está publicado.",
     "wrong_company_type": "El tipo de empresa no permite esta acción.",
-    "alliance_overlap": "Ya existe una alianza entre estas empresas en esas fechas.",
+    "alliance_overlap": "Ya existe una alianza activa o pendiente entre estas empresas en esas fechas.",
     "branch_in_use": "La sucursal tiene usuarios o reservas y no se puede eliminar. Puede desactivarla.",
     "capacity_below_reserved": "La capacidad no puede quedar por debajo de los cupos ya reservados.",
     "duplicate_code": "Ese código ya existe.",
@@ -124,7 +124,11 @@
     "not_final": "Solo las reservas completadas, canceladas o no-show tienen un cobro final.",
     "nothing_to_settle": "No hay reservas terminadas pendientes de liquidar en ese período.",
     "period_not_closed": "Una liquidación solo puede incluir tours hasta hoy.",
-    "currency_not_allowed": "Esta alianza no trabaja en la moneda de este tour."
+    "currency_not_allowed": "Esta alianza no trabaja en la moneda de este tour.",
+    "alliance_not_accepted": "La reservante todavía no aceptó esta alianza.",
+    "alliance_not_pending": "Esta alianza ya no está pendiente de respuesta.",
+    "alliance_closed": "Esta alianza ya está cerrada. Cree una nueva para que la reservante la acepte.",
+    "alliance_terms_changed": "La operadora cambió las condiciones. Revíselas otra vez antes de aceptar."
   },
   "status": {
     "ACTIVE": "Activo",
@@ -140,7 +144,8 @@
     "NO_SHOW": "No se presentó",
     "PROPOSED": "Propuesta",
     "ACCEPTED": "Conciliada",
-    "PAID": "Pagada"
+    "PAID": "Pagada",
+    "PENDING": "Pendiente"
   },
   "role": {
     "SUPER_ADMIN": "Super Admin",
@@ -214,7 +219,30 @@
     "secondaryCurrency": "Segunda moneda",
     "exchangeRate": "Tipo de cambio",
     "exchangeRateHint": "Cuántos {{main}} vale 1 {{secondary}}. Saldos y liquidaciones van en {{main}}.",
-    "currencyLocked": "Solo el Super Admin puede cambiar la moneda."
+    "currencyLocked": "Solo el Super Admin puede cambiar la moneda.",
+    "accept": "Aceptar",
+    "reject": "Rechazar",
+    "withdraw": "Retirar",
+    "review": "Revisar",
+    "newHelp": "La alianza queda pendiente hasta que el administrador de la reservante la acepte.",
+    "pendingNotice_one": "Tiene una alianza por aceptar:",
+    "pendingNotice_other": "Tiene {{count}} alianzas por aceptar:",
+    "changesNotice": "Cambios en sus alianzas en los últimos 30 días",
+    "changeNone": "ninguno",
+    "changeYes": "Sí",
+    "changeField": {
+      "CommissionType": "tipo de comisión",
+      "CommissionValue": "comisión",
+      "CreditEnabled": "ventas a crédito",
+      "CreditLimit": "límite de crédito",
+      "StartDate": "inicio",
+      "EndDate": "fin",
+      "SettlementPeriod": "período de liquidación",
+      "CurrencyCode": "moneda",
+      "CurrencyMode": "tipo de moneda",
+      "SecondaryCurrencyCode": "segunda moneda",
+      "ExchangeRate": "tipo de cambio"
+    }
   },
   "user": {
     "new": "Nuevo usuario",

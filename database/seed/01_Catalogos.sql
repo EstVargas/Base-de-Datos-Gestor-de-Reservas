@@ -66,6 +66,10 @@ IF NOT EXISTS (SELECT 1 FROM dbo.AllianceStatus WHERE Code = N'SUSPENDED')
     INSERT INTO dbo.AllianceStatus (AllianceStatusId, Code, Name, DisplayOrder, IsActive, CreatedBy) VALUES ('17000000-0000-0000-0000-000000000002', N'SUSPENDED', N'Suspendida', 2, 1, @System);
 IF NOT EXISTS (SELECT 1 FROM dbo.AllianceStatus WHERE Code = N'FINISHED')
     INSERT INTO dbo.AllianceStatus (AllianceStatusId, Code, Name, DisplayOrder, IsActive, CreatedBy) VALUES ('17000000-0000-0000-0000-000000000003', N'FINISHED', N'Finalizada', 3, 1, @System);
+IF NOT EXISTS (SELECT 1 FROM dbo.AllianceStatus WHERE Code = N'PENDING')
+    INSERT INTO dbo.AllianceStatus (AllianceStatusId, Code, Name, DisplayOrder, IsActive, CreatedBy) VALUES ('17000000-0000-0000-0000-000000000004', N'PENDING', N'Pendiente de aceptación', 4, 1, @System);
+IF NOT EXISTS (SELECT 1 FROM dbo.AllianceStatus WHERE Code = N'REJECTED')
+    INSERT INTO dbo.AllianceStatus (AllianceStatusId, Code, Name, DisplayOrder, IsActive, CreatedBy) VALUES ('17000000-0000-0000-0000-000000000005', N'REJECTED', N'Rechazada', 5, 1, @System);
 
 -- CompanyType
 IF NOT EXISTS (SELECT 1 FROM dbo.CompanyType WHERE Code = N'OPERATOR')

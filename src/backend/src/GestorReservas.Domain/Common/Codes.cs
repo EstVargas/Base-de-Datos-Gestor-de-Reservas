@@ -12,6 +12,18 @@ public static class Codes
         public const string Finished = "FINISHED";
     }
 
+    /// <summary>
+    /// Estados propios de la alianza, además de ACTIVE, SUSPENDED y FINISHED. La operadora la propone (PENDING) y solo
+    /// el administrador de la reservante la acepta (ACTIVE) o la rechaza (REJECTED).
+    /// </summary>
+    public static class Alliance
+    {
+        public const string Pending = "PENDING";
+        public const string Rejected = "REJECTED";
+        /// <summary>Estados que solo alcanza una alianza aceptada. Solo estos dejan que una empresa vea datos de la otra.</summary>
+        public static readonly string[] Accepted = [Status.Active, Status.Suspended, Status.Finished];
+    }
+
     public static class Reservation
     {
         public const string Requested = "REQUESTED";
