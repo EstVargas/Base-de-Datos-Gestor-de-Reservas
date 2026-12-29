@@ -1,6 +1,7 @@
 using GestorReservas.Application.Abstractions;
 using GestorReservas.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace GestorReservas.Application.Reservations;
 
@@ -12,34 +13,51 @@ public static class NotificationEvents
     public const string Confirmed = "RESERVATION_CONFIRMED";
     public const string Rejected = "RESERVATION_REJECTED";
     public const string Cancelled = "RESERVATION_CANCELLED";
+    public const string NoShow = "RESERVATION_NO_SHOW";
+
+    // Avisos al cliente: texto propio, sin el motivo interno que escriben las empresas.
+    public const string CustomerConfirmed = "RESERVATION_CONFIRMED_CUSTOMER";
+    public const string CustomerPickupChanged = "RESERVATION_PICKUP_CHANGED_CUSTOMER";
+    public const string CustomerCancelled = "RESERVATION_CANCELLED_CUSTOMER";
+    public const string CustomerNoShow = "RESERVATION_NO_SHOW_CUSTOMER";
 }
 
 /// <summary>
-/// Deja la notificación en estado PENDING en la tabla Notification. El envío real (correo, WhatsApp) lo hará un
-/// INotificationSender en el paso 4, sin tocar la lógica de reservas.
+/// Deja la notificación en estado PENDING en la tabla Notification. El envío lo hace
+/// NotificationDispatcher con un INotificationSender, sin tocar la lógica de reservas.
 /// </summary>
-public sealed class NotificationQueue(IAppDbContext db)
+public sealed class NotificationQueue(IAppDbContext db, ILogger<NotificationQueue> logger)
 {
     public const string DefaultLanguage = "es";
 
-    public async Task QueueAsync(Guid reservationId, string eventType, string? recipient, CancellationToken ct)
+    public Task QueueAsync(Guid reservationId, string eventType, string? recipient, CancellationToken ct) =>
+        QueueAsync(reservationId, eventType, [recipient], ct);
+
+    /// <summary>Un aviso por cada correo distinto. Los vacíos se ignoran: sin correo no hay a quién avisar.</summary>
+    public async Task QueueAsync(Guid reservationId, string eventType, IEnumerable<string?> recipients, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(recipient))
-            return; // sin correo registrado no hay a quién avisar
+        var emails = recipients.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (emails.Count == 0)
+            return;
         var template = await db.NotificationTemplates
             .Where(t => t.EventType == eventType && t.Channel == "EMAIL" && t.IsActive && t.LanguageCode == DefaultLanguage)
             .Select(t => new { t.NotificationTemplateId })
             .FirstOrDefaultAsync(ct);
         if (template is null)
-            return; // plantillas en database/seed/02_Plantillas.sql
-        db.Notifications.Add(new Notification
         {
-            NotificationId = Guid.CreateVersion7(),
-            ReservationId = reservationId,
-            NotificationTemplateId = template.NotificationTemplateId,
-            Channel = "EMAIL",
-            Recipient = recipient.Trim(),
-            Status = "PENDING",
-        });
+            logger.LogWarning("No active email template for {EventType}; run database/seed/02_Plantillas.sql", eventType);
+            return;
+        }
+        foreach (var email in emails)
+            db.Notifications.Add(new Notification
+            {
+                NotificationId = Guid.CreateVersion7(),
+                ReservationId = reservationId,
+                NotificationTemplateId = template.NotificationTemplateId,
+                Channel = "EMAIL",
+                Recipient = email,
+                Status = "PENDING",
+            });
     }
 }

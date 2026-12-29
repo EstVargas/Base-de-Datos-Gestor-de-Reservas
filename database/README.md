@@ -60,3 +60,7 @@ No cambia el esquema: solo agrega los estados `PENDING` y `REJECTED` al catálog
 ## Administrador de la operadora confirma reservas (2026-12-29)
 
 No cambia el esquema: solo da al administrador de empresa los permisos `reservation.confirm` y `reservation.reject`. La API solo los acepta si su empresa es la operadora del tour. En una base que ya existe: ejecutar otra vez `seed/01_Catalogos.sql` (el instalador del servidor lo hace solo).
+
+## Avisos al cliente y de no show
+
+No cambia el esquema: `seed/02_Plantillas.sql` agrega las plantillas de los correos al cliente (confirmada, cambio de hora de pick up, cancelada y no show) y la de no show para la reservante. En una base que ya existe hay que ejecutar otra vez `seed/02_Plantillas.sql`; sin esas plantillas los avisos nuevos no se crean (el instalador del servidor lo hace solo).

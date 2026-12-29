@@ -38,7 +38,11 @@ public static class DependencyInjection
         services.AddScoped<InclusionService>();
         services.AddScoped<NotificationQueue>();
         services.AddScoped<GestorReservas.Application.Notifications.NotificationDispatcher>();
-        services.AddSingleton<GestorReservas.Application.Notifications.INotificationSender, Notifications.LogNotificationSender>();
+        services.Configure<Notifications.SmtpOptions>(config.GetSection(Notifications.SmtpOptions.Section));
+        if (string.IsNullOrWhiteSpace(config[$"{Notifications.SmtpOptions.Section}:Host"]))
+            services.AddSingleton<GestorReservas.Application.Notifications.INotificationSender, Notifications.LogNotificationSender>();
+        else
+            services.AddSingleton<GestorReservas.Application.Notifications.INotificationSender, Notifications.SmtpNotificationSender>();
         services.AddScoped<ReservationService>();
         services.AddScoped<GestorReservas.Application.Settlements.SettlementService>();
         services.AddScoped<GestorReservas.Application.Admin.AdminService>();
