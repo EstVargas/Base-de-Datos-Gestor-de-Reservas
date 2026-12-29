@@ -360,6 +360,7 @@
     "changeDate": "Cambiar fecha",
     "pricePerPerson": "{{price}} por persona",
     "mainContact": "Contacto principal",
+    "emailHint": "Aquí llegan la confirmación y los avisos de la reserva.",
     "participantN": "Participante {{n}}",
     "participantNotes": "Notas (alergias, movilidad, etc.)",
     "notesPlaceholder": "Opcional",

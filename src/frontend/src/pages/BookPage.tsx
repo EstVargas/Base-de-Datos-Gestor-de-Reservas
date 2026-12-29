@@ -18,6 +18,7 @@ import type {
   TourSummary,
 } from '../api/types';
 import { PickupFields } from '../components/forms/PickupFields';
+import { PickupTimeSelect } from '../components/forms/PickupTimeSelect';
 import { TourInclusionList } from '../components/forms/Inclusions';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader } from '../components/ui';
@@ -530,13 +531,11 @@ export function BookTourPage() {
                   hint={t('pickup.timeBefore', { start: slot.startTime })}
                   error={pickupTimeMissing ? t('validation.required') : undefined}
                 >
-                  <input
-                    type="time"
-                    step={300}
+                  <PickupTimeSelect
                     value={pickupTime}
-                    max={slot.startTime}
-                    onChange={(e) => {
-                      setPickupTime(e.target.value);
+                    before={slot.startTime}
+                    onChange={(time) => {
+                      setPickupTime(time);
                       setPickupTimeMissing(false);
                     }}
                   />

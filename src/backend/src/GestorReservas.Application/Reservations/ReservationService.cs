@@ -231,6 +231,8 @@ public sealed class ReservationService(
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Created, target.OperatorEmail, tct);
             else if (alliance is not null)
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Confirmed, branch.Email ?? branch.Company!.Email, tct);
+            if (byOperator)
+                await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.CustomerConfirmed, req.Participants.Select(p => p.Email), tct);
             await db.SaveChangesAsync(tct);
             return reservation.ReservationId;
         }, ct);
@@ -315,6 +317,8 @@ public sealed class ReservationService(
             }
             if (!direct) // en una directa la cambió la misma operadora
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Modified, target.OperatorEmail, tct);
+            else if (status == Confirmed && reservation.ConfirmationDate is not null && bookingChanged) // sigue confirmada: el cliente recibe los datos nuevos
+                await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.CustomerConfirmed, req.Participants.Select(p => p.Email), tct);
             await db.SaveChangesAsync(tct);
             return true;
         }, ct);
@@ -332,9 +336,10 @@ public sealed class ReservationService(
                 r.PickupTime = ParsePickupTime(req?.PickupTime, r.TourSchedule!.StartTime);
             r.ConfirmationDate = clock.UtcNow;
             await notifications.QueueAsync(r.ReservationId, NotificationEvents.Confirmed, ReservantEmail(r), ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerConfirmed, ct);
         }, ct);
 
-    /// <summary>La operadora cambia la hora de pick up de una reserva ya confirmada. Se avisa a la reservante.</summary>
+    /// <summary>La operadora cambia la hora de pick up de una reserva ya confirmada. Se avisa a la reservante y al cliente, que ya tenía la hora anterior.</summary>
     public async Task<ReservationDto> SetPickupTimeAsync(Guid id, PickupTimeRequest req, CancellationToken ct)
     {
         var r = await LoadAsync(id, ct);
@@ -347,6 +352,7 @@ public sealed class ReservationService(
             throw new BusinessRuleException("already_started", "The tour already started.");
         r.PickupTime = ParsePickupTime(req.PickupTime, r.TourSchedule.StartTime);
         await notifications.QueueAsync(r.ReservationId, NotificationEvents.Modified, ReservantEmail(r), ct);
+        await NotifyCustomerAsync(r, NotificationEvents.CustomerPickupChanged, ct);
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
@@ -375,8 +381,10 @@ public sealed class ReservationService(
             r.ChargedAmount = PaymentRules.DefaultCharge(Cancelled, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
             r.CancellationDate = clock.UtcNow;
             r.CancellationReason = req.Reason!.Trim();
-            if (r.AllianceId is not null)
-                await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled, r.TourSchedule.Tour!.OperatorCompany!.Email, ct);
+            if (r.AllianceId is not null) // una directa la cancela la misma operadora
+                await notifications.QueueAsync(r.ReservationId, NotificationEvents.Cancelled,
+                    [r.TourSchedule.Tour!.OperatorCompany!.Email, ReservantEmail(r)], ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerCancelled, ct);
         }, ct);
     }
 
@@ -393,6 +401,8 @@ public sealed class ReservationService(
             await EnsureStarted(r);
             r.PenaltyPercent = CancellationPolicy.FromJson(r.CancellationPolicySnapshot).NoShowPenaltyPercent;
             r.ChargedAmount = PaymentRules.DefaultCharge(NoShow, r.PriceSnapshot * r.NumberOfParticipants, r.PenaltyPercent);
+            await notifications.QueueAsync(r.ReservationId, NotificationEvents.NoShow, ReservantEmail(r), ct);
+            await NotifyCustomerAsync(r, NotificationEvents.CustomerNoShow, ct);
         }, ct);
 
     /// <summary>
@@ -681,8 +691,13 @@ public sealed class ReservationService(
         return Task.CompletedTask;
     }
 
-    /// <summary>Null en una reserva directa: no hay reservante a quien avisar.</summary>
-    private static string? ReservantEmail(Reservation r) => r.AllianceId is null ? null : r.Branch?.Email ?? r.Alliance?.ReservantCompany?.Email;
+    /// <summary>Avisa a todos los correos escritos en los participantes de la reserva.</summary>
+    private Task NotifyCustomerAsync(Reservation r, string eventType, CancellationToken ct) =>
+        notifications.QueueAsync(r.ReservationId, eventType, r.Participants.Select(p => p.Email), ct);
+
+    /// <summary>Sin alianza (reserva directa de la operadora) no hay reservante a quién avisar.</summary>
+    private static string? ReservantEmail(Reservation r) =>
+        r.Alliance is null ? null : r.Branch?.Email ?? r.Alliance.ReservantCompany?.Email;
 
     private static void RequireReason(ReasonRequest req) => new Validator()
         .Required(req.Reason, "reason", 500)

@@ -89,7 +89,7 @@ export function ParticipantsForm({
             <Field label={t('user.lastName')} error={e?.[i]?.lastName?.message}>
               <input autoComplete="off" {...register(`participants.${i}.lastName`)} />
             </Field>
-            <Field label={t('common.email')} error={e?.[i]?.email?.message}>
+            <Field label={t('common.email')} error={e?.[i]?.email?.message} hint={i === 0 ? t('booking.emailHint') : undefined}>
               <input type="email" autoComplete="off" {...register(`participants.${i}.email`)} />
             </Field>
             <Field label={t('common.phone')} error={e?.[i]?.phone?.message}>

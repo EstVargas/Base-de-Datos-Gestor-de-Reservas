@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using GestorReservas.Application.Admin;
 using GestorReservas.Application.Common;
+using GestorReservas.Application.Reports;
 using GestorReservas.Application.Reservations;
 using GestorReservas.Application.Settlements;
 using GestorReservas.Application.Tours;
@@ -192,6 +193,44 @@ public sealed class OperatorBookingTests(DatabaseFixture fx) : IAsyncLifetime
         var agent = await fx.ClientAsync("agent.b@test.local");
         Assert.True((await agent.GetFromJsonAsync<ReservationDto>($"/api/reservations/{r.ReservationId}"))!.CanManage);
         await PostAsync<ReservationDto>(agent, $"/api/reservations/{r.ReservationId}/cancel", new ReasonRequest("Cliente no viaja"));
+    }
+
+    [Fact]
+    public async Task Customers_are_emailed_and_partner_emails_never_go_out_for_direct_reservations()
+    {
+        var s = await fx.NewScheduleAsync(capacity: 20);
+        var op = await OperatorAsync();
+        var admin = await fx.ClientAsync("admin.a@test.local"); // antes de mover el reloj
+        List<ParticipantRequest> With(int n) => [new("Ana", "Mora", "ana@cliente.test", null, null), .. People(n - 1)];
+        Task<ReservationDto> Book(Guid? branch) => PostAsync<ReservationDto>(op, "/api/reservations",
+            new CreateReservationRequest(s.TourScheduleId, InTwoWeeks, branch, With(2)));
+        const string confirmed = "RESERVATION_CONFIRMED_CUSTOMER:ana@cliente.test", cancelled = "RESERVATION_CANCELLED_CUSTOMER:ana@cliente.test";
+
+        // Directa: al cambiar algo que el cliente debe saber se le confirma otra vez; un cambio de nombre no avisa.
+        var direct = await Book(null);
+        Assert.Equal([confirmed], await RecipientsAsync(direct.ReservationId));
+        var url = $"/api/reservations/{direct.ReservationId}";
+        await PutAsync<ReservationDto>(op, url, new UpdateReservationRequest(s.TourScheduleId, InTwoWeeks, With(2)));
+        Assert.Equal([confirmed], await RecipientsAsync(direct.ReservationId));
+        await PutAsync<ReservationDto>(op, url, new UpdateReservationRequest(s.TourScheduleId, InTwoWeeks, With(3)));
+        await PostAsync<ReservationDto>(op, $"{url}/cancel", new ReasonRequest("No puede venir"));
+        Assert.Equal([cancelled, confirmed, confirmed], (await RecipientsAsync(direct.ReservationId)).Order());
+
+        // Para una aliada: también se avisa a la reservante.
+        var partner = await Book(fx.Data.BranchB1);
+        Assert.Equal(["RESERVATION_CONFIRMED:b1@test.local", confirmed], (await RecipientsAsync(partner.ReservationId)).Order(StringComparer.Ordinal));
+
+        var missed = await Book(null);
+        fx.Clock.Set(InTwoWeeks.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        await PostAsync<ReservationDto>(op, $"/api/reservations/{missed.ReservationId}/no-show", new ReasonRequest("No llegó"));
+        Assert.Equal([confirmed, "RESERVATION_NO_SHOW_CUSTOMER:ana@cliente.test"], (await RecipientsAsync(missed.ReservationId)).Order());
+
+        // El reporte del día la muestra sin reservante, y con comisión 0.
+        var report = (await admin.GetFromJsonAsync<DailyOperationsDto>($"/api/reports/daily-operations?date={InTwoWeeks:yyyy-MM-dd}"))!;
+        var line = report.Groups.SelectMany(g => g.Lines).Single(l => l.ReservationId == missed.ReservationId);
+        Assert.Null(line.ReservantName);
+        Assert.Equal((0m, 0m), (line.Money.CommissionOwed, line.Money.OnCredit));
+        Assert.Equal(line.Money.Total, line.Money.Balance);
     }
 
     [Fact]

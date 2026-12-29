@@ -77,7 +77,7 @@ public sealed class DailyOperationsService(IAppDbContext db, ICurrentUser user)
             .Select(r => new
             {
                 r.ReservationId, Status = r.ReservationStatus!.Code, r.TourSchedule!.StartTime, TourName = r.TourSchedule.Tour!.Name,
-                ReservantName = r.Alliance!.ReservantCompany!.CommercialName, BranchName = r.Branch!.Name,
+                ReservantName = r.AllianceId == null ? null : r.Alliance!.ReservantCompany!.CommercialName, BranchName = r.Branch!.Name,
                 r.NumberOfParticipants, r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime,
                 r.PaymentMode, r.PriceSnapshot, r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.CommissionOverride,
                 // El primero que tenga teléfono; si nadie tiene, el primero.
