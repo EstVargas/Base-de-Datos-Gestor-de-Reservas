@@ -57,6 +57,10 @@ Los scripts de `schema/` se ejecutan en orden de nombre (01 a 11), sin `99_Valid
 
 No cambia el esquema: solo agrega los estados `PENDING` y `REJECTED` al catálogo `AllianceStatus`. En una base que ya existe hay que ejecutar otra vez `seed/01_Catalogos.sql` antes de usar la versión nueva de la API (el instalador del servidor lo hace solo). Las alianzas que ya existían siguen activas.
 
+## Administrador de la operadora confirma reservas (2026-12-29)
+
+No cambia el esquema: solo da al administrador de empresa los permisos `reservation.confirm` y `reservation.reject`. La API solo los acepta si su empresa es la operadora del tour. En una base que ya existe: ejecutar otra vez `seed/01_Catalogos.sql` (el instalador del servidor lo hace solo).
+
 ## Bloque 11: reservas directas de la operadora (aprobado 2026-12-29)
 
 `schema/11_Reservas_Directas.sql` hace opcional la columna `Reservation.AllianceId`. No cambia datos y se puede ejecutar más de una vez:

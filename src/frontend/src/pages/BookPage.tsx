@@ -573,7 +573,8 @@ export function BookTourPage() {
                   {terms.data && paymentMode !== 'FULL_AT_TOUR' ? (
                     <>
                       {' '}
-                      · {t('payment.dueAtTour')}: <strong>{fmt.money(dueAtTour(paymentMode, total, commission), slot.currencyCode)}</strong>
+                      {paymentMode === 'COMMISSION_PREPAID' ? `− ${t('payment.commissionCollected')} ${fmt.money(commission, slot.currencyCode)} ` : null}
+                      · {t('payment.balanceAtTour')}: <strong>{fmt.money(dueAtTour(paymentMode, total, commission), slot.currencyCode)}</strong>
                     </>
                   ) : null}
                 </>

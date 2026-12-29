@@ -6,6 +6,7 @@ using GestorReservas.Application.Abstractions;
 using GestorReservas.Application.Common;
 using GestorReservas.Domain.Common;
 using GestorReservas.Domain.Entities;
+using GestorReservas.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace GestorReservas.Application.Alliances;
@@ -336,6 +337,8 @@ public sealed class AllianceService(IAppDbContext db, ICurrentUser user, Catalog
             .Check(!IsExchange(r) || (r.SecondaryCurrencyCode is { Length: 3 } sc && sc.All(char.IsAsciiLetterUpper) && sc != r.CurrencyCode),
                 "secondaryCurrencyCode", "Pick a second currency, different from the alliance currency.")
             .Check(!IsExchange(r) || r.ExchangeRate > 0, "exchangeRate", "Must be more than 0.")
+            .Check(!IsExchange(r) || r.ExchangeRate is not { } rate || rate == Math.Round(rate, PaymentRules.ExchangeRateDecimals),
+                "exchangeRate", "Use up to 6 decimals.")
             .Check(r.SettlementPeriod is null || Codes.SettlementPeriod.All.Contains(r.SettlementPeriod.Trim().ToUpperInvariant()),
                 "settlementPeriod", "Use WEEKLY, BIWEEKLY or MONTHLY.")
             .ThrowIfInvalid();

@@ -2,6 +2,7 @@ using System.Text.Json;
 using GestorReservas.Application.Abstractions;
 using GestorReservas.Domain.Common;
 using GestorReservas.Domain.Entities;
+using GestorReservas.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -119,6 +120,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasOne(x => x.ReservantCompany).WithMany().HasForeignKey(x => x.ReservantCompanyId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne(x => x.AllianceStatus).WithMany().HasForeignKey(x => x.AllianceStatusId);
             e.HasMany(x => x.TourCommissions).WithOne(x => x.Alliance).HasForeignKey(x => x.AllianceId);
+            e.Property(x => x.ExchangeRate).HasPrecision(18, PaymentRules.ExchangeRateDecimals);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.OperatorCompanyId == TenantId || x.ReservantCompanyId == TenantId);
         });
@@ -241,6 +243,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasMany(x => x.Participants).WithOne(x => x.Reservation).HasForeignKey(x => x.ReservationId);
             e.HasOne(x => x.Settlement).WithMany().HasForeignKey(x => x.SettlementId);
             e.Property(x => x.PenaltyPercent).HasPrecision(5, 2);
+            e.Property(x => x.ExchangeRateSnapshot).HasPrecision(18, PaymentRules.ExchangeRateDecimals);
             SoftDelete(e);
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Alliances.Any(a => a.AllianceId == x.AllianceId)
                 || (x.AllianceId == null && Branches.Any(s => s.BranchId == x.BranchId && s.CompanyId == TenantId)));

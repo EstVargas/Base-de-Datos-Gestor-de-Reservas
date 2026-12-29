@@ -57,7 +57,8 @@ public sealed record BookingTermsDto(
     CancellationPolicyInfo CancellationPolicy);
 
 /// <summary>
-/// Pago de la reserva. DueAtTour: lo que la operadora cobra el día del tour. Los montos finales (Charged...) se llenan
+/// Pago de la reserva. DueAtTour: el balance que la operadora le cobra al cliente (total menos comisión si la reservante
+/// ya la cobró); cuando la reserva termina, lo que cobró según el cargo final. Los montos finales (Charged...) se llenan
 /// cuando la reserva termina (completada, no-show, cancelada o rechazada).
 /// </summary>
 public sealed record ReservationPaymentDto(
@@ -83,10 +84,11 @@ public sealed record ParticipantDto(Guid ParticipantId, string FirstName, string
 
 public sealed record StatusHistoryDto(string? PreviousStatus, string NewStatus, DateTime ChangedAt, Guid ChangedBy, string? Notes);
 
+/// <summary>Balance: lo que la operadora le cobra al cliente, igual que ReservationPaymentDto.DueAtTour.</summary>
 public sealed record ReservationSummary(
     Guid ReservationId, string Status, DateOnly TourDate, string StartTime, Guid TourId, string TourName,
     string OperatorName, string? ReservantName, string BranchName, int NumberOfParticipants,
-    decimal TotalPrice, string CurrencyCode, DateTime CreatedAt, PickupDto Pickup, string PaymentMode);
+    decimal TotalPrice, string CurrencyCode, DateTime CreatedAt, PickupDto Pickup, string PaymentMode, decimal Balance);
 
 /// <summary>AllianceId, ReservantCompanyId y ReservantName son null en una reserva directa de la operadora.</summary>
 /// <param name="CanManage">El usuario es del lado que reservó: puede editarla y cancelarla (la reservante, o la operadora si es directa).</param>

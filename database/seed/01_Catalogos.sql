@@ -205,6 +205,11 @@ WHERE r.Code = N'SUPER_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)
 SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'company.view',N'company.update',N'user.view',N'user.create',N'user.update',N'user.disable',N'user.resetPassword',N'user.assignRole',N'role.view',N'permission.view',N'permission.assign',N'tour.view',N'schedule.view',N'reservation.view',N'reservation.create',N'reservation.update',N'reservation.cancel',N'participant.view',N'participant.create',N'participant.update',N'participant.delete',N'commission.view',N'commission.update',N'report.dashboard',N'report.sales',N'report.reservations',N'report.commissions',N'report.export',N'audit.view',N'settings.notifications')
 WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
+-- Decisión 2026-12-29: el administrador de la operadora también confirma y rechaza reservas.
+-- La API solo lo permite si su empresa es la operadora del tour.
+INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'reservation.confirm',N'reservation.reject')
+WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
 -- Decisión 2026-12-17: el administrador de empresa crea, edita y elimina tours con sus horarios, y es el único que maneja
 -- lo que incluyen (tour.includes). La API solo lo permite si su empresa es una operadora.
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)

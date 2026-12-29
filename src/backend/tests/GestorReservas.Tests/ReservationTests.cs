@@ -227,6 +227,23 @@ public sealed class ReservationTests(DatabaseFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Operator_admin_confirms_and_rejects_but_reservant_admin_cannot()
+    {
+        var s = await fx.NewScheduleAsync(capacity: 10);
+        var first = await BookOkAsync(s.TourScheduleId, InTwoWeeks, 2);
+        var second = await BookOkAsync(s.TourScheduleId, InTwoWeeks, 2);
+
+        // El mismo rol en la empresa reservante no puede confirmar ni rechazar.
+        var adminB = await fx.ClientAsync("admin.b@test.local");
+        await AssertProblem(await adminB.PostAsync($"/api/reservations/{first.ReservationId}/confirm", null), HttpStatusCode.Forbidden, "forbidden");
+        await AssertProblem(await adminB.PostAsJsonAsync($"/api/reservations/{first.ReservationId}/reject", new ReasonRequest("x")), HttpStatusCode.Forbidden, "forbidden");
+
+        var adminA = await fx.ClientAsync("admin.a@test.local");
+        Assert.Equal("CONFIRMED", (await PostAsync<ReservationDto>(adminA, $"/api/reservations/{first.ReservationId}/confirm", new { })).Status);
+        Assert.Equal("REJECTED", (await PostAsync<ReservationDto>(adminA, $"/api/reservations/{second.ReservationId}/reject", new ReasonRequest("Sin guía"))).Status);
+    }
+
+    [Fact]
     public async Task Rejecting_needs_a_reason_and_frees_the_seats()
     {
         var s = await fx.NewScheduleAsync(capacity: 2);

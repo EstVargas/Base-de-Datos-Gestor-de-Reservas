@@ -9,6 +9,9 @@ using GestorReservas.Application.Tours;
 using GestorReservas.Application.Users;
 using GestorReservas.Domain.Common;
 using GestorReservas.Domain.Rules;
+using GestorReservas.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static GestorReservas.Tests.DatabaseFixture;
 
 namespace GestorReservas.Tests;
@@ -30,7 +33,8 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
     /// <summary>Reservante nueva aliada con la operadora A (10 %), un tour nuevo de A con un horario de 100 USD.</summary>
     private async Task<Setup> NewSetupAsync(bool credit = false, decimal? creditLimit = null,
         string currency = "USD", string? currencyMode = null, string? secondary = null, decimal? rate = null,
-        string commissionType = "PERCENTAGE", decimal commissionValue = 10m)
+        string commissionType = "PERCENTAGE", decimal commissionValue = 10m,
+        decimal tourPrice = 100m, string tourCurrency = "USD")
     {
         var code = "R" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var sa = await fx.ClientAsync(SuperAdminEmail);
@@ -54,7 +58,7 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var tour = await PostAsync<TourDto>(op, "/api/tours", new TourRequest(null, code, "Tour " + code, null, 120, null, null));
         await PostAsync<TourDto>(op, $"/api/tours/{tour.TourId}/status", new StatusRequest(Codes.Status.Active));
         var schedule = await PostAsync<ScheduleDto>(op, $"/api/tours/{tour.TourId}/schedules",
-            new ScheduleRequest("09:00", 50, 100m, "USD", EveryDay));
+            new ScheduleRequest("09:00", 50, tourPrice, tourCurrency, EveryDay));
         return new Setup(alliance.AllianceId, company.CompanyId, tour.TourId, schedule.TourScheduleId, agent, admin);
     }
 
@@ -99,6 +103,31 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         var r = await BookOkAsync(s, 2, "COMMISSION_PREPAID");
         Assert.Equal(("FIXED", 30m), (r.CommissionType, r.CommissionAmount));
         Assert.Equal(170, r.Payment.DueAtTour);
+    }
+
+    [Theory]
+    [InlineData("FULL_AT_TOUR", 200)]
+    [InlineData("COMMISSION_PREPAID", 180)]
+    [InlineData("CREDIT", 0)]
+    public async Task The_list_and_the_detail_show_the_same_balance_to_both_companies(string mode, int balance)
+    {
+        // 2 personas a 100 con 10 % de comisión: total 200, comisión 20.
+        var s = await NewSetupAsync(credit: true);
+        var r = await BookOkAsync(s, 2, mode);
+        Assert.Equal((200m, 20m, (decimal)balance), (r.TotalPrice, r.CommissionAmount, r.Payment.DueAtTour));
+
+        var agent = await fx.ClientAsync(s.AgentEmail);
+        var url = $"/api/reservations?from={InTwoWeeks:yyyy-MM-dd}&to={InTwoWeeks:yyyy-MM-dd}&tourId={s.TourId}";
+        foreach (var client in new[] { agent, await fx.ClientAsync("operator.a@test.local") })
+        {
+            var row = Assert.Single((await client.GetFromJsonAsync<PagedResult<ReservationSummary>>(url))!.Items);
+            Assert.Equal((200m, (decimal)balance), (row.TotalPrice, row.Balance));
+        }
+
+        // Cancelada sin cargo: ya no queda balance por cobrar.
+        var cancelled = await ActAsync(agent, r.ReservationId, "cancel", new ReasonRequest("No viaja"));
+        Assert.Equal((0m, 0m), (cancelled.Payment.ChargedAmount!.Value, cancelled.Payment.DueAtTour));
+        Assert.Equal(0, Assert.Single((await agent.GetFromJsonAsync<PagedResult<ReservationSummary>>(url))!.Items).Balance);
     }
 
     [Fact]
@@ -253,6 +282,45 @@ public sealed class SettlementTests(DatabaseFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await adminA.PutAsJsonAsync($"/api/alliances/{s.AllianceId}", change)).StatusCode);
         var updated = await PutAsync<AllianceDto>(sa, $"/api/alliances/{s.AllianceId}", change with { OperatorCompanyId = fx.Data.CompanyA });
         Assert.Equal(510m, updated.ExchangeRate);
+    }
+
+    [Theory]
+    [InlineData("0.002", 40)]        // 20 000 colones x 0.002
+    [InlineData("0.001961", 39.22)]  // con dos decimales quedaría en 0.00
+    [InlineData("0.0196", 392)]      // con dos decimales quedaría en 0.02 y daría 400
+    public async Task A_small_exchange_rate_keeps_its_six_decimals(string rateText, double owed)
+    {
+        // Alianza en dólares que también acepta un tour en colones, a 20 000 por persona.
+        var rate = decimal.Parse(rateText, System.Globalization.CultureInfo.InvariantCulture);
+        var s = await NewSetupAsync(credit: true, creditLimit: 100_000m, currency: "USD", currencyMode: "EXCHANGE_RATE",
+            secondary: "CRC", rate: rate, commissionValue: 0m, tourPrice: 20_000m, tourCurrency: "CRC");
+        var adminA = await fx.ClientAsync("admin.a@test.local");
+        Assert.Equal(rate, (await adminA.GetFromJsonAsync<AllianceDto>($"/api/alliances/{s.AllianceId}"))!.ExchangeRate);
+
+        var r = await BookOkAsync(s, 1, "CREDIT");
+        await using var scope = fx.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(rate, await db.Reservations.IgnoreQueryFilters()
+            .Where(x => x.ReservationId == r.ReservationId).Select(x => x.ExchangeRateSnapshot).SingleAsync());
+
+        var op = await fx.ClientAsync("operator.a@test.local");
+        await ActAsync(op, r.ReservationId, "confirm");
+        fx.Clock.Advance(TimeSpan.FromDays(15));
+        await ActAsync(op, r.ReservationId, "complete");
+        var balance = (await adminA.GetFromJsonAsync<List<BalanceRowDto>>(
+            $"/api/settlements/balances?from={InTwoWeeks:yyyy-MM-dd}&to={InTwoWeeks:yyyy-MM-dd}&allianceId={s.AllianceId}"))!.Single();
+        Assert.Equal(("USD", (decimal)owed), (balance.CurrencyCode, balance.ReservantOwes));
+    }
+
+    [Fact]
+    public async Task An_exchange_rate_with_more_than_six_decimals_is_rejected()
+    {
+        var adminA = await fx.ClientAsync("admin.a@test.local");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var response = await adminA.PostAsJsonAsync("/api/alliances", new AllianceRequest(null, fx.Data.CompanyB, "PERCENTAGE", 10m, "USD",
+            today.AddDays(400), today.AddDays(430), null, CurrencyMode: "EXCHANGE_RATE", SecondaryCurrencyCode: "CRC", ExchangeRate: 0.0000004m));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("exchangeRate", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
