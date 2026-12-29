@@ -20,7 +20,7 @@ export function usePendingReservations() {
   });
 }
 
-/** Cuántas debe confirmar este usuario. Solo confirma la operadora: a los demás no se les avisa. */
+/** Cuántas debe confirmar este usuario. El Super Admin ve las de todas las empresas en Inicio, pero no recibe el aviso. */
 export function usePendingCount(): number {
   const { user } = useAuth();
   const { data } = usePendingReservations();
