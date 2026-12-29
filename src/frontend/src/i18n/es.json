@@ -490,7 +490,14 @@
     },
     "creditNotEnabled": "la alianza no tiene crédito",
     "creditAvailable": "disponible: {{amount}}",
-    "dueAtTour": "Se cobra el día del tour",
+    "short": {
+      "FULL_AT_TOUR": "Paga todo en el tour",
+      "COMMISSION_PREPAID": "Comisión ya cobrada",
+      "CREDIT": "Crédito"
+    },
+    "balance": "Balance",
+    "balanceAtTour": "Balance a cobrar el día del tour",
+    "commissionCollected": "Comisión ya cobrada",
     "charged": "Monto final cobrado",
     "penalty": "cargo de {{percent}} %",
     "finalCommission": "Comisión final",

@@ -41,9 +41,13 @@ public sealed class ReservationService(
                 r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, OperatorAddress = r.Alliance.OperatorCompany!.Address,
             }).ToListAsync(ct);
 
+        var ids = rows.Select(r => r.ReservationId).ToList();
+        var ledger = await Ledger.Rows(db.Reservations.Where(r => ids.Contains(r.ReservationId))).ToDictionaryAsync(r => r.ReservationId, ct);
+
         var items = rows.Select(r => new ReservationSummary(r.ReservationId, r.Status, r.TourDate, Time(r.StartTime), r.TourId, r.TourName,
             r.OperatorName, r.ReservantName, r.BranchName, r.NumberOfParticipants, r.PriceSnapshot * r.NumberOfParticipants,
-            r.CurrencyCode, r.CreatedAt, Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.OperatorAddress), r.PaymentMode)).ToList();
+            r.CurrencyCode, r.CreatedAt, Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.OperatorAddress), r.PaymentMode,
+            ledger[r.ReservationId].OperatorCollects)).ToList();
         return new(items, total, page.SafePage, page.SafeSize);
     }
 
@@ -85,7 +89,6 @@ public sealed class ReservationService(
 
     private ReservationPaymentDto PaymentOf(Reservation r, string status)
     {
-        var total = r.PriceSnapshot * r.NumberOfParticipants;
         var row = new LedgerRow(r.ReservationId, r.AllianceId, status, r.PaymentMode, r.TourDate, r.PriceSnapshot, r.NumberOfParticipants,
             r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride,
             r.SettlementCurrencyCode, r.ExchangeRateSnapshot);
@@ -93,7 +96,7 @@ public sealed class ReservationService(
         var balance = final ? row.Balance : null;
         var operatorSide = user.IsSuperAdmin || user.CompanyId == r.Alliance!.OperatorCompanyId;
         return new ReservationPaymentDto(
-            r.PaymentMode, PaymentRules.DueAtTour(r.PaymentMode, total, r.CommissionAmountSnapshot),
+            r.PaymentMode, row.OperatorCollects,
             PolicyInfo(CancellationPolicy.FromJson(r.CancellationPolicySnapshot)),
             r.PenaltyPercent, final ? row.Charged : null, r.ChargeAdjustmentReason,
             balance?.Commission, r.CommissionOverride is not null, balance?.OperatorOwes, balance?.ReservantOwes,

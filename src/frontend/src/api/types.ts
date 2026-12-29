@@ -326,6 +326,8 @@ export interface ReservationSummary {
   createdAt: string;
   pickup: Pickup;
   paymentMode: PaymentMode;
+  /** Lo que la operadora le cobra al cliente: total menos comisión si la reservante ya la cobró. */
+  balance: number;
 }
 
 /** Condiciones para reservar: comisión que aplica, modalidades de pago permitidas, crédito y política de cancelación. */
@@ -350,7 +352,7 @@ export interface BookingTerms {
 
 export interface ReservationPayment {
   paymentMode: PaymentMode;
-  /** Lo que la operadora cobra el día del tour. */
+  /** Balance que la operadora le cobra al cliente; cuando la reserva termina, lo que cobró según el cargo final. */
   dueAtTour: number;
   cancellationPolicy: CancellationPolicy;
   penaltyPercent: number | null;

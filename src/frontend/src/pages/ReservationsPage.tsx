@@ -48,6 +48,16 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
         { header: t('reservation.people'), cell: (r) => r.numberOfParticipants, className: 'num' },
         { header: t('pickup.title'), cell: (r) => <span className="small">{pickupText(r.pickup)}</span> },
         { header: t('reservation.total'), cell: (r) => fmt.money(r.totalPrice, r.currencyCode), className: 'num' },
+        {
+          header: t('payment.balance'),
+          className: 'num',
+          cell: (r) => (
+            <>
+              <strong>{fmt.money(r.balance, r.currencyCode)}</strong>
+              <div className="muted small">{t(`payment.short.${r.paymentMode}`)}</div>
+            </>
+          ),
+        },
         { header: t('common.status'), cell: (r) => <StatusBadge status={r.status} /> },
       ]}
     />
