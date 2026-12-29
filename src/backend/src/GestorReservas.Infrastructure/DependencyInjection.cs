@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<ReservationService>();
         services.AddScoped<GestorReservas.Application.Settlements.SettlementService>();
         services.AddScoped<GestorReservas.Application.Admin.AdminService>();
+        services.AddScoped<GestorReservas.Application.Reports.DailyOperationsService>();
         services.AddScoped<SuperAdminBootstrapper>();
         return services;
     }
