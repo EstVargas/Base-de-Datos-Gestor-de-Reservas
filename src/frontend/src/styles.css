@@ -105,6 +105,27 @@ code {
 }
 .menu-btn {
   display: none;
+  position: relative;
+}
+.nav-badge {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.sidebar .nav-badge {
+  margin-left: 8px;
+}
+.menu-btn .nav-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
 }
 .sidebar {
   grid-area: side;
@@ -386,6 +407,15 @@ input.readonly {
 .has-error select,
 .has-error textarea {
   border-color: var(--danger);
+}
+.time-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.time-select select {
+  width: auto;
+  min-width: 96px;
 }
 fieldset {
   border: 0;

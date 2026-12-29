@@ -3,6 +3,8 @@
     "name": "Reservation Manager"
   },
   "nav": {
+    "pendingCount_one": "{{count}} reservation to confirm",
+    "pendingCount_other": "{{count}} reservations to confirm",
     "home": "Home",
     "book": "Book",
     "reservations": "Reservations",
@@ -590,6 +592,8 @@
     "notOffered": "This tour doesn't include pick-up. The customer goes on their own to: {{address}}.",
     "timePending": "Time to be confirmed",
     "time": "Pick-up time",
+    "hour": "Hour",
+    "minutes": "Minutes",
     "timeBefore": "Before the tour leaves ({{start}}).",
     "changeTime": "Change pick-up time",
     "confirmText": "Set the time you'll pick up the customer at {{place}}. The tour leaves at {{start}}."

@@ -3,6 +3,8 @@
     "name": "Gestor de Reservas"
   },
   "nav": {
+    "pendingCount_one": "{{count}} reserva por confirmar",
+    "pendingCount_other": "{{count}} reservas por confirmar",
     "home": "Inicio",
     "book": "Reservar",
     "reservations": "Reservas",
@@ -590,6 +592,8 @@
     "notOffered": "Este tour no incluye pick up. El cliente llega por su cuenta a: {{address}}.",
     "timePending": "Hora por confirmar",
     "time": "Hora del pick up",
+    "hour": "Hora",
+    "minutes": "Minutos",
     "timeBefore": "Antes de la salida del tour ({{start}}).",
     "changeTime": "Cambiar hora de pick up",
     "confirmText": "Indique a qué hora pasan a recoger al cliente en {{place}}. El tour sale a las {{start}}."
