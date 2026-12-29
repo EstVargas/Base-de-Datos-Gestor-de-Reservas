@@ -320,6 +320,10 @@ function AllianceForm({ initial, onDone, onCancel }: { initial?: Alliance; onDon
       message: t('validation.currency'),
     })
     .refine((v) => v.currencyMode !== 'EXCHANGE_RATE' || Number(v.exchangeRate) > 0, { path: ['exchangeRate'], message: t('validation.positive') })
+    .refine((v) => v.currencyMode !== 'EXCHANGE_RATE' || !/\.\d{7,}$/.test(v.exchangeRate ?? ''), {
+      path: ['exchangeRate'],
+      message: t('validation.max6Decimals'),
+    })
     .refine((v) => !v.creditLimit || Number(v.creditLimit) >= 0, { path: ['creditLimit'], message: t('validation.notNegative') })
     .refine((v) => v.commissionType !== 'PERCENTAGE' || v.commissionValue <= 100, {
       path: ['commissionValue'],
