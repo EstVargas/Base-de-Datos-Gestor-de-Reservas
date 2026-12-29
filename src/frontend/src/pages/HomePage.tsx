@@ -9,6 +9,7 @@ import { Card, ErrorBanner, Loading, PageHeader } from '../components/ui';
 import { AllianceAlerts } from '../components/AllianceAlerts';
 import { useNavItems } from '../components/Layout';
 import { addDays, today, useFormat } from '../lib/format';
+import { usePendingReservations } from '../lib/pendingReservations';
 import { ReservationTable } from './ReservationsPage';
 
 function useReservations(key: string, query: Record<string, string>, enabled: boolean) {
@@ -28,7 +29,7 @@ export function HomePage() {
   const d = today();
 
   const todays = useReservations('today', { from: d, to: d }, canView);
-  const pending = useReservations('pending', { status: 'REQUESTED', from: d }, canView && can(P.reservationConfirm));
+  const pending = usePendingReservations();
   const upcoming = useReservations('upcoming', { from: addDays(d, 1), to: addDays(d, 7) }, canView);
 
   const active = (rows?: ReservationSummary[]) => (rows ?? []).filter((r) => r.status !== 'CANCELLED' && r.status !== 'REJECTED');
@@ -51,7 +52,7 @@ export function HomePage() {
               <span className="stat-label">{t('home.todayPeople')}</span>
             </div>
             {can(P.reservationConfirm) ? (
-              <Link className="stat stat-link" to="/reservations?status=REQUESTED">
+              <Link className="stat stat-link" to={`/reservations?status=REQUESTED&from=${d}`}>
                 <span className="stat-value">{pending.isPending ? '…' : (pending.data?.total ?? 0)}</span>
                 <span className="stat-label">{t('home.pendingConfirmation')}</span>
               </Link>

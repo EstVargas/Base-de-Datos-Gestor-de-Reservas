@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import type { Participant, PaymentMode, PickupInput, Reservation, Tour } from '../api/types';
 import { PickupFields } from '../components/forms/PickupFields';
+import { PickupTimeSelect } from '../components/forms/PickupTimeSelect';
 import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { Button, Card, DataTable, ErrorBanner, Field, Loading, Modal, Notice, PageHeader, StatusBadge } from '../components/ui';
@@ -266,7 +267,7 @@ export function ReservationDetailPage() {
           {r.pickup.notes ? <span className="muted"> ({r.pickup.notes})</span> : null}
         </p>
         <Field label={t('pickup.time')} hint={t('pickup.timeBefore', { start: r.startTime })}>
-          <input type="time" value={pickupTime} max={r.startTime} onChange={(e) => setPickupTime(e.target.value)} required />
+          <PickupTimeSelect value={pickupTime} before={r.startTime} onChange={setPickupTime} />
         </Field>
       </Modal>
 
