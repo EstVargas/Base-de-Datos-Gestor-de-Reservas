@@ -21,6 +21,7 @@ export function useNavItems(): NavItem[] {
     // Solo reserva una empresa reservante (o el Super Admin, que elige la empresa).
     { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) && (isSuperAdmin || user?.companyType === 'RESERVANT') },
     { to: '/reservations', label: t('nav.reservations'), show: can(P.reservationView) },
+    { to: '/operations', label: t('operations.title'), show: can(P.reservationView) && (isSuperAdmin || user?.companyType === 'OPERATOR') },
     // Gestión de tours: para quien crea o mantiene tours. Los agentes buscan tours desde Reservar.
     // El administrador de una reservante también tiene estos permisos, pero solo las operadoras tienen tours.
     {
