@@ -139,6 +139,15 @@ export function ReservationDetailPage() {
             <dd>
               {r.reservantName ?? t('booking.direct')} · {r.branchName}
             </dd>
+            {r.website ? (
+              <>
+                <dt>{t('websites.origin')}</dt>
+                <dd>
+                  {r.website.name}
+                  {r.website.reference.startsWith('sha256:') ? null : <div className="muted small">{t('websites.reference', { value: r.website.reference })}</div>}
+                </dd>
+              </>
+            ) : null}
             <dt>{t('reservation.people')}</dt>
             <dd>{r.numberOfParticipants}</dd>
             {r.pickup.type ? (
@@ -396,6 +405,7 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
   const { can } = useAuth();
   const fmt = useFormat();
   const p = r.payment;
+  const paidOnline = r.website?.paidOnline;
   const money = (n: number | null) => (n === null ? '—' : fmt.money(n, r.currencyCode));
   return (
     <Card
@@ -411,8 +421,8 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
       <dl className="details">
         <dt>{t('payment.modeLabel')}</dt>
         <dd>
-          <strong>{t(`payment.mode.${p.paymentMode}`)}</strong>
-          <div className="muted small">{r.allianceId === null ? t('payment.help.DIRECT') : t(`payment.help.${p.paymentMode}`)}</div>
+          <strong>{t(paidOnline ? 'websites.payment.PAID_ONLINE' : `payment.mode.${p.paymentMode}`)}</strong>
+          <div className="muted small">{paidOnline ? t('websites.paymentHelp.PAID_ONLINE') : r.allianceId === null ? t('payment.help.DIRECT') : t(`payment.help.${p.paymentMode}`)}</div>
         </dd>
         {p.chargedAmount === null ? (
           <>
@@ -422,6 +432,12 @@ function PaymentCard({ reservation: r, onAdjust }: { reservation: Reservation; o
                 <dd>{money(r.totalPrice)}</dd>
                 <dt>{t('payment.commissionCollected')}</dt>
                 <dd>− {money(r.commissionAmount)}</dd>
+              </>
+            ) : null}
+            {paidOnline ? (
+              <>
+                <dt>{t('operations.paidOnline')}</dt>
+                <dd>− {money(paidOnline)}</dd>
               </>
             ) : null}
             <dt>{t('payment.balanceAtTour')}</dt>

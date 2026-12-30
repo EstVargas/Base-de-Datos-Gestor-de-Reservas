@@ -44,6 +44,8 @@ public static class DependencyInjection
         else
             services.AddSingleton<GestorReservas.Application.Notifications.INotificationSender, Notifications.SmtpNotificationSender>();
         services.AddScoped<ReservationService>();
+        services.AddScoped<GestorReservas.Application.Websites.WebsiteService>();
+        services.AddScoped<GestorReservas.Application.Websites.WebBookingService>();
         services.AddScoped<GestorReservas.Application.Settlements.SettlementService>();
         services.AddScoped<GestorReservas.Application.Admin.AdminService>();
         services.AddScoped<GestorReservas.Application.Reports.DailyOperationsService>();

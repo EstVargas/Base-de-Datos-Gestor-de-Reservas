@@ -88,7 +88,12 @@ public sealed record StatusHistoryDto(string? PreviousStatus, string NewStatus, 
 public sealed record ReservationSummary(
     Guid ReservationId, string Status, DateOnly TourDate, string StartTime, Guid TourId, string TourName,
     string OperatorName, string? ReservantName, string BranchName, int NumberOfParticipants,
-    decimal TotalPrice, string CurrencyCode, DateTime CreatedAt, PickupDto Pickup, string PaymentMode, decimal Balance);
+    decimal TotalPrice, string CurrencyCode, DateTime CreatedAt, PickupDto Pickup, string PaymentMode, decimal Balance,
+    string? WebsiteName = null, decimal? PaidOnline = null);
+
+/// <summary>De qué web conectada llegó la reserva. Solo lo ve la empresa dueña de la web.</summary>
+/// <param name="PaidOnline">Lo que el cliente ya le pagó a la operadora en su web; está descontado del balance.</param>
+public sealed record ReservationWebsiteDto(string Name, string Reference, decimal? PaidOnline);
 
 /// <summary>AllianceId, ReservantCompanyId y ReservantName son null en una reserva directa de la operadora.</summary>
 /// <param name="CanManage">El usuario es del lado que reservó: puede editarla y cancelarla (la reservante, o la operadora si es directa).</param>
@@ -100,4 +105,5 @@ public sealed record ReservationDto(
     string CommissionType, decimal CommissionValue, decimal CommissionAmount, string CommissionCurrencyCode,
     DateTime? ConfirmationDate, DateTime? CancellationDate, string? CancellationReason, DateTime CreatedAt,
     bool CanModify, IReadOnlyList<ParticipantDto> Participants, IReadOnlyList<StatusHistoryDto> History,
-    PickupDto Pickup, bool OffersPickup, string? OperatorAddress, string? BranchAddress, ReservationPaymentDto Payment, bool CanManage);
+    PickupDto Pickup, bool OffersPickup, string? OperatorAddress, string? BranchAddress, ReservationPaymentDto Payment, bool CanManage,
+    ReservationWebsiteDto? Website = null);

@@ -51,7 +51,7 @@ export function DailyOperationsPage() {
     const line = (l: OperationsLine, time: string | null, place: string): CsvCell[] => [
       time, place, l.startTime, l.tourName, l.contactName, l.contactPhone, l.reservantName ?? t('operations.direct'), l.branchName,
       l.people, t(`operations.modeShort.${l.paymentMode}`), t(`status.${l.status}`), l.currencyCode,
-      l.money.total, l.money.commissionCollected, l.money.balance, l.money.onCredit, l.pickupNotes,
+      l.money.total, l.money.commissionCollected, l.money.balance, l.money.onCredit, l.money.paidOnline, l.pickupNotes,
     ];
     const place = (g: OperationsGroup) => (g.pickupType === 'PICKUP' ? (g.place ?? '') : groupTitle(g));
     downloadCsv(
@@ -59,7 +59,7 @@ export function DailyOperationsPage() {
         [
           t('operations.pickupTime'), t('operations.place'), t('operations.startTime'), t('operations.tour'), t('operations.client'), t('operations.phone'),
           t('operations.reservant'), t('booking.branch'), t('operations.people'), t('operations.mode'), t('common.status'), t('common.currency'),
-          t('operations.total'), t('operations.commissionCollected'), t('operations.balance'), t('operations.credit'), t('pickup.notes'),
+          t('operations.total'), t('operations.commissionCollected'), t('operations.balance'), t('operations.credit'), t('operations.paidOnline'), t('pickup.notes'),
         ],
         ...r.groups.flatMap((g) => g.lines.map((l) => line(l, g.time, place(g)))),
         ...r.cancelledWithCharge.map((l) => line(l, null, t('operations.cancelled'))),
@@ -69,6 +69,7 @@ export function DailyOperationsPage() {
           [t('operations.total'), c.money.total],
           [t('operations.commissionCollected'), c.money.commissionCollected],
           [t('operations.receive'), c.money.balance],
+          [t('operations.paidOnline'), c.money.paidOnline],
           [t('operations.onCredit'), c.money.onCredit],
           [t('operations.owed'), c.money.commissionOwed],
           [t('operations.net'), c.money.net],
@@ -238,6 +239,12 @@ function Totals({ total, single }: { total: OperationsCurrencyTotal; single: boo
       <dl className="ops-totals">
         <dt>{t('operations.receive')}</dt>
         <dd>{m(total.money.balance)}</dd>
+        {total.money.paidOnline ? (
+          <>
+            <dt>{t('operations.paidOnline')}</dt>
+            <dd>+ {m(total.money.paidOnline)}</dd>
+          </>
+        ) : null}
         <dt>{t('operations.onCredit')}</dt>
         <dd>+ {m(total.money.onCredit)}</dd>
         <dt>{t('operations.owed')}</dt>

@@ -329,6 +329,9 @@ export interface ReservationSummary {
   paymentMode: PaymentMode;
   /** Lo que la operadora le cobra al cliente: total menos comisión si la reservante ya la cobró. */
   balance: number;
+  /** De qué web conectada llegó; null si no viene de una. */
+  websiteName: string | null;
+  paidOnline: number | null;
 }
 
 export interface BookingBranch {
@@ -483,6 +486,8 @@ export interface Pickup {
 }
 
 export interface Reservation {
+  /** De qué web conectada llegó. Solo lo ve la empresa dueña de la web. */
+  website: { name: string; reference: string; paidOnline: number | null } | null;
   reservationId: string;
   status: string;
   /** Null en una reserva directa de la operadora, igual que reservantCompanyId y reservantName. */
@@ -565,6 +570,8 @@ export interface OperationsMoney {
   /** Lo que la reservante le queda debiendo a la operadora. */
   onCredit: number;
   commissionOwed: number;
+  /** Lo que el cliente ya le pagó a la operadora en su web. */
+  paidOnline: number;
   net: number;
 }
 
@@ -579,7 +586,7 @@ export interface OperationsLine {
   contactPhone: string | null;
   people: number;
   pickupNotes: string | null;
-  paymentMode: PaymentMode;
+  paymentMode: WebsitePaymentMode;
   currencyCode: string;
   money: OperationsMoney;
 }
@@ -597,7 +604,7 @@ export interface OperationsCurrencyTotal {
   reservations: number;
   people: number;
   money: OperationsMoney;
-  byMode: { paymentMode: PaymentMode; reservations: number; people: number; money: OperationsMoney }[];
+  byMode: { paymentMode: WebsitePaymentMode; reservations: number; people: number; money: OperationsMoney }[];
 }
 
 /** Reporte de operaciones de un día de una operadora. */
@@ -612,4 +619,60 @@ export interface DailyOperations {
   groups: OperationsGroup[];
   cancelledWithCharge: OperationsLine[];
   totals: OperationsCurrencyTotal[];
+}
+
+/** PAID_ONLINE solo para operadoras: el cliente ya le pagó en su web. */
+export type WebsitePaymentMode = PaymentMode | 'PAID_ONLINE';
+
+export interface WebsiteInput {
+  name: string;
+  url: string | null;
+  branchId: string;
+  paymentMode: WebsitePaymentMode;
+  dateOrder: 'DMY' | 'MDY';
+  isActive: boolean;
+  /** Dato (date, people...) → nombre del campo en la web. */
+  fieldMap: Record<string, string>;
+}
+
+/** Una web de la empresa que envía sus reservas al sistema. */
+export interface Website extends WebsiteInput {
+  websiteConnectionId: string;
+  companyId: string;
+  branchName: string;
+  products: { websiteProductId: string; externalProduct: string; tourId: string; tourName: string; tourScheduleId: string | null; startTime: string | null }[];
+  lastReceivedAt: string | null;
+  received: number;
+  lastFields: Record<string, string>;
+}
+
+/** La clave de la dirección privada solo llega al crearla o cambiarla. */
+export interface WebsiteKey {
+  website: Website;
+  key: string;
+}
+
+export interface WebBooking {
+  websiteBookingId: string;
+  websiteConnectionId: string;
+  websiteName: string;
+  reference: string;
+  receivedAt: string;
+  status: 'REVIEW' | 'CREATED' | 'DISCARDED';
+  issue: string | null;
+  issueDetail: string | null;
+  reservationId: string | null;
+  product: string | null;
+  tourDate: string | null;
+  startTime: string | null;
+  people: number | null;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  pickup: string | null;
+  tourId: string | null;
+  tourScheduleId: string | null;
+  fields: Record<string, string>;
 }

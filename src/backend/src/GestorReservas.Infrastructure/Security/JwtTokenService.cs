@@ -38,6 +38,8 @@ public static class AppClaims
     public const string Role = "role";
     public const string Permission = "perm";
     public const string PasswordStamp = "pst";
+    /// <summary>Nunca va en un token: lo pone la API al recibir una reserva de una web conectada.</summary>
+    public const string Integration = "int";
 }
 
 /// <summary>

@@ -62,6 +62,9 @@ public static class PaymentRules
         _ => total,
     };
 
+    /// <summary>Lo que falta cobrar si el cliente ya le pagó una parte a la operadora en su web (bloque 12).</summary>
+    public static decimal AfterPaidOnline(decimal due, decimal? paidOnline) => Math.Max(0, due - (paidOnline ?? 0));
+
     /// <summary>Lo que se debe a crédito mientras la reserva sigue abierta (total menos comisión).</summary>
     public static decimal CreditExposure(decimal total, decimal commission) => Math.Max(0, total - commission);
 

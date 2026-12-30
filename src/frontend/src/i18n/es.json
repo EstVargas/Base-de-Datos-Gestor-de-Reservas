@@ -19,7 +19,10 @@
     "logout": "Salir",
     "menu": "Menú",
     "billing": "Facturación",
-    "accounts": "Cuentas entre aliados"
+    "accounts": "Cuentas entre aliados",
+    "websites": "Reservas de webs",
+    "webReviewCount_one": "{{count}} reserva de webs por revisar",
+    "webReviewCount_other": "{{count}} reservas de webs por revisar"
   },
   "common": {
     "loading": "Cargando…",
@@ -132,7 +135,10 @@
     "alliance_not_accepted": "La reservante todavía no aceptó esta alianza.",
     "alliance_not_pending": "Esta alianza ya no está pendiente de respuesta.",
     "alliance_closed": "Esta alianza ya está cerrada. Cree una nueva para que la reservante la acepte.",
-    "alliance_terms_changed": "La operadora cambió las condiciones. Revíselas otra vez antes de aceptar."
+    "alliance_terms_changed": "La operadora cambió las condiciones. Revíselas otra vez antes de aceptar.",
+    "already_created": "Esa reserva ya se había creado.",
+    "not_in_review": "Ya no está por revisar.",
+    "too_many_websites": "Llegó al máximo de webs conectadas."
   },
   "status": {
     "ACTIVE": "Activo",
@@ -508,7 +514,8 @@
     "short": {
       "FULL_AT_TOUR": "Paga todo en el tour",
       "COMMISSION_PREPAID": "Comisión ya cobrada",
-      "CREDIT": "Crédito"
+      "CREDIT": "Crédito",
+      "PAID_ONLINE": "Ya pagó en la web"
     },
     "balance": "Balance",
     "balanceAtTour": "Balance a cobrar el día del tour",
@@ -663,7 +670,8 @@
     "modeShort": {
       "FULL_AT_TOUR": "Paga todo en el tour",
       "COMMISSION_PREPAID": "Comisión ya cobrada",
-      "CREDIT": "Crédito"
+      "CREDIT": "Crédito",
+      "PAID_ONLINE": "Ya pagó en la web"
     },
     "total": "Total",
     "balance": "Balance a cobrar",
@@ -680,6 +688,126 @@
     "net": "Le queda a la operadora",
     "pickupTime": "Hora de pick up",
     "place": "Lugar",
-    "phone": "Teléfono"
+    "phone": "Teléfono",
+    "paidOnline": "Ya pagado en la web"
+  },
+  "websites": {
+    "title": "Reservas de webs",
+    "subtitle": "Las reservas que llegan desde las webs de su empresa.",
+    "pickCompany": "Elija primero una empresa.",
+    "received": "Reservas recibidas",
+    "site": "Web",
+    "customer": "Cliente",
+    "booking": "Reserva",
+    "reason": "Qué revisar",
+    "status": {
+      "REVIEW": "Por revisar",
+      "CREATED": "Creadas",
+      "DISCARDED": "Descartadas"
+    },
+    "nothingToReview": "No hay nada por revisar.",
+    "noBookings": "No hay reservas aquí todavía.",
+    "seeReservation": "Ver reserva",
+    "pickTour": "Elegir tour",
+    "complete": "Completar",
+    "markReviewed": "Marcar como revisada",
+    "discard": "Descartar",
+    "confirmDiscard": "¿Descartar esta reserva? No se creará en el sistema.",
+    "created": "Reserva creada.",
+    "mapped": "Tour guardado. Las reservas que lo esperaban se crearon, salvo las que necesiten otro dato.",
+    "sites": "Webs conectadas",
+    "connect": "Conectar una web",
+    "edit": "Editar web",
+    "noSites": "Todavía no hay webs conectadas.",
+    "active": "Recibiendo",
+    "paused": "En pausa",
+    "lastReceived_one": "Última recibida: {{date}} · {{count}} en total",
+    "lastReceived_other": "Última recibida: {{date}} · {{count}} en total",
+    "neverReceived": "Todavía no ha llegado ninguna reserva.",
+    "newKey": "Cambiar dirección",
+    "confirmNewKey": "¿Crear una dirección nueva para {{name}}? La anterior deja de funcionar de inmediato.",
+    "confirmDelete": "¿Eliminar {{name}}? Dejará de recibir reservas. Las que ya llegaron no se borran.",
+    "products": "Productos de la web",
+    "byTime": "según la hora de la web",
+    "byTimeHint": "Si el tour tiene un solo horario activo, se usa ese.",
+    "noProducts": "Cuando llegue la primera reserva podrá elegir a qué tour corresponde.",
+    "addProduct": "Agregar producto",
+    "confirmRemoveProduct": "¿Quitar {{name}}? Sus próximas reservas quedarán por revisar.",
+    "productName": "Producto en la web",
+    "productHint": "Escríbalo igual que en la web.",
+    "address": "Dirección privada",
+    "addressOnce": "Copie esta dirección ahora: no se vuelve a mostrar. Quien la tenga puede enviar reservas a su nombre, así que no la publique.",
+    "copy": "Copiar",
+    "copied": "Copiada",
+    "howTo": "Qué hacer en la web",
+    "how": {
+      "woo": {
+        "title": "WooCommerce:",
+        "text": "en Ajustes, Avanzado, Webhooks, agregue uno con el tema «Pedido actualizado» y pegue la dirección en «URL de entrega». La reserva entra cuando el pedido está pagado."
+      },
+      "form": {
+        "title": "Formulario de WordPress u otro:",
+        "text": "use la opción o el plugin de webhook del formulario y pegue la dirección como destino (POST)."
+      },
+      "custom": {
+        "title": "Web a la medida:",
+        "text": "desde el servidor de la web, envíe cada reserva por POST a la dirección, en JSON: bookingId, tour, date (AAAA-MM-DD), time, people, name, email, phone, pickup y notes."
+      }
+    },
+    "nameHint": "Para reconocerla en las reservas.",
+    "url": "Dirección de la web",
+    "branch": "Sucursal de las reservas",
+    "payment": {
+      "FULL_AT_TOUR": "Paga todo el día del tour",
+      "PAID_ONLINE": "Ya pagó todo en la web",
+      "COMMISSION_PREPAID": "Pagó la comisión en la web",
+      "CREDIT": "Pagó todo en la web (crédito)"
+    },
+    "paymentHelp": {
+      "FULL_AT_TOUR": "La operadora cobra el total al cliente.",
+      "PAID_ONLINE": "El balance queda en cero, para no cobrarle otra vez.",
+      "COMMISSION_PREPAID": "La operadora cobra solo el balance.",
+      "CREDIT": "Su empresa le paga a la operadora en la liquidación. La alianza debe permitir crédito."
+    },
+    "dateOrder": "Fechas como 05/01/2027",
+    "dmy": "Día primero (5 de enero)",
+    "mdy": "Mes primero (1 de mayo)",
+    "receive": "Recibir reservas de esta web",
+    "fields": "Datos que manda la web",
+    "fieldsHelp": "Los nombres comunes se reconocen solos. Si un dato no llega bien, elija de qué campo de la última reserva recibida sale.",
+    "automatic": "Automático",
+    "field": {
+      "product": "Tour o producto",
+      "date": "Fecha del tour",
+      "time": "Hora del tour",
+      "people": "Personas",
+      "name": "Nombre completo",
+      "firstName": "Nombre",
+      "lastName": "Apellidos",
+      "email": "Correo",
+      "phone": "Teléfono",
+      "pickup": "Lugar de pick up",
+      "notes": "Notas",
+      "reference": "Número de reserva"
+    },
+    "issue": {
+      "processing": "No se terminó de procesar. Complétela a mano.",
+      "missing_product": "La web no indicó el tour.",
+      "missing_date": "Falta la fecha, o no se entiende.",
+      "missing_people": "Falta cuántas personas son, o no se entiende.",
+      "missing_name": "Falta el nombre del cliente.",
+      "missing_pickup": "El tour incluye pick up y la web no indicó dónde.",
+      "product_not_mapped": "Falta indicar qué tour es este producto.",
+      "schedule_unknown": "No está claro a qué hora es el tour.",
+      "changed_on_site": "Cambió en la web después de creada. Revise la reserva y haga el cambio si corresponde.",
+      "cancelled_on_site": "Se canceló en la web. Cancele la reserva aquí si corresponde.",
+      "validation": "Hay datos que no son válidos."
+    },
+    "inSite": "En la web: {{value}}",
+    "pickupLater": "Opcional: si no la pone, la reserva queda por confirmar.",
+    "rawData": "Todo lo que mandó la web",
+    "from": "Web: {{name}}",
+    "origin": "Llegó de la web",
+    "reference": "Número en la web: {{value}}"
   }
 }

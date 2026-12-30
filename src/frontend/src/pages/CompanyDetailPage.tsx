@@ -63,6 +63,11 @@ export function CompanyDetailPage() {
                 {t('nav.users')}
               </Link>
             ) : null}
+            {isSuperAdmin ? (
+              <Link className="btn btn-secondary" to={`/websites?companyId=${c.companyId}`}>
+                {t('nav.websites')}
+              </Link>
+            ) : null}
             {canEdit ? (
               <Button variant="primary" onClick={() => setEditing(true)}>
                 {t('common.edit')}

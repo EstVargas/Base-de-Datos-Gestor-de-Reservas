@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { P } from '../auth/permissions';
 import { LANGUAGES } from '../i18n';
 import { usePendingCount } from '../lib/pendingReservations';
+import { useWebReviewCount } from '../lib/webBookings';
 
 interface NavItem {
   to: string;
@@ -23,6 +24,8 @@ export function useNavItems(): NavItem[] {
     { to: '/book', label: t('nav.book'), show: can(P.reservationCreate) },
     { to: '/reservations', label: t('nav.reservations'), show: can(P.reservationView) },
     { to: '/operations', label: t('operations.title'), show: can(P.reservationView) && (isSuperAdmin || user?.companyType === 'OPERATOR') },
+    // El Super Admin entra desde la ficha de cada empresa.
+    { to: '/websites', label: t('nav.websites'), show: !isSuperAdmin && can(P.reservationCreate) },
     // Gestión de tours: para quien crea o mantiene tours. Los agentes buscan tours desde Reservar.
     // El administrador de una reservante también tiene estos permisos, pero solo las operadoras tienen tours.
     {
@@ -61,13 +64,13 @@ export function LanguageSwitch() {
 }
 
 /** Número rojo de lo que falta por confirmar. No muestra nada si no hay pendientes. */
-function PendingBadge({ count }: { count: number }) {
+function PendingBadge({ count, label = 'nav.pendingCount' }: { count: number; label?: string }) {
   const { t } = useTranslation();
   if (count === 0) return null;
   return (
     <span className="nav-badge">
       <span aria-hidden>{count > 99 ? '99+' : count}</span>
-      <span className="sr-only">{t('nav.pendingCount', { count })}</span>
+      <span className="sr-only">{t(label, { count })}</span>
     </span>
   );
 }
@@ -77,6 +80,7 @@ export function Layout() {
   const { user, logout } = useAuth();
   const items = useNavItems();
   const pendingCount = usePendingCount();
+  const webCount = useWebReviewCount();
   const [open, setOpen] = useState(false);
   const location = useLocation();
 
@@ -107,6 +111,7 @@ export function Layout() {
               <NavLink to={i.to} end={i.end}>
                 {i.label}
                 {i.to === '/' ? <PendingBadge count={pendingCount} /> : null}
+                {i.to === '/websites' ? <PendingBadge count={webCount} label="nav.webReviewCount" /> : null}
               </NavLink>
             </li>
           ))}
