@@ -39,6 +39,9 @@ public interface IAppDbContext
     DbSet<AllianceTourCommission> AllianceTourCommissions { get; }
     DbSet<TourCancellationRule> TourCancellationRules { get; }
     DbSet<Settlement> Settlements { get; }
+    DbSet<WebsiteConnection> WebsiteConnections { get; }
+    DbSet<WebsiteProduct> WebsiteProducts { get; }
+    DbSet<WebsiteBooking> WebsiteBookings { get; }
 
     DbSet<T> Set<T>() where T : class;
 

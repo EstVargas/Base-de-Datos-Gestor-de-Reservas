@@ -57,6 +57,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
     public DbSet<AllianceTourCommission> AllianceTourCommissions => Set<AllianceTourCommission>();
     public DbSet<TourCancellationRule> TourCancellationRules => Set<TourCancellationRule>();
     public DbSet<Settlement> Settlements => Set<Settlement>();
+    public DbSet<WebsiteConnection> WebsiteConnections => Set<WebsiteConnection>();
+    public DbSet<WebsiteProduct> WebsiteProducts => Set<WebsiteProduct>();
+    public DbSet<WebsiteBooking> WebsiteBookings => Set<WebsiteBooking>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -256,6 +259,31 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || Reservations.Any(r => r.ReservationId == x.ReservationId));
         });
 
+        // ---------- Webs conectadas (bloque 12): solo las ve la empresa dueña de la web ----------
+        b.Entity<WebsiteConnection>(e =>
+        {
+            e.ToTable("WebsiteConnection");
+            e.HasKey(x => x.WebsiteConnectionId);
+            e.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId);
+            e.HasMany(x => x.Products).WithOne().HasForeignKey(x => x.WebsiteConnectionId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId);
+        });
+        b.Entity<WebsiteProduct>(e =>
+        {
+            e.ToTable("WebsiteProduct");
+            e.HasKey(x => x.WebsiteProductId);
+            SoftDelete(e);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || WebsiteConnections.Any(c => c.WebsiteConnectionId == x.WebsiteConnectionId));
+        });
+        b.Entity<WebsiteBooking>(e =>
+        {
+            e.ToTable("WebsiteBooking");
+            e.HasKey(x => x.WebsiteBookingId);
+            e.HasOne(x => x.Reservation).WithOne(r => r.WebsiteBooking).HasForeignKey<WebsiteBooking>(x => x.ReservationId);
+            e.HasQueryFilter(QueryFilters.Tenant, x => IsSuperAdmin || x.CompanyId == TenantId);
+        });
+
         // ---------- Infraestructura e historial ----------
         b.Entity<NotificationTemplate>(e => { e.ToTable("NotificationTemplate"); e.HasKey(x => x.NotificationTemplateId); });
         b.Entity<Notification>(e =>
@@ -329,8 +357,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    /// <summary>Columnas que nunca se copian a AuditLog.</summary>
-    private static readonly HashSet<string> SecretColumns = [nameof(User.PasswordHash)];
+    /// <summary>Columnas que nunca se copian a AuditLog: secretos y los datos del cliente que manda una web.</summary>
+    private static readonly HashSet<string> SecretColumns = [nameof(User.PasswordHash), nameof(WebsiteConnection.KeyHash), nameof(WebsiteBooking.Payload)];
 
     private void ApplyAuditRules()
     {
@@ -427,7 +455,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ICurren
             IpAddress = requestInfo.IpAddress,
             UserAgent = Truncate(requestInfo.UserAgent, 500),
             CorrelationId = requestInfo.CorrelationId,
-            ActorType = currentUser.UserId is null ? "SYSTEM" : "USER",
+            ActorType = currentUser.IsIntegration ? "INTEGRATION" : currentUser.UserId is null ? "SYSTEM" : "USER",
             CreatedAt = now,
             CreatedBy = currentUser.UserId ?? SystemUserId,
         };

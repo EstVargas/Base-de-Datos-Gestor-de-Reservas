@@ -215,6 +215,10 @@ WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)
 SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'tour.create',N'tour.update',N'tour.delete',N'tour.publish',N'tour.archive',N'tour.includes',N'schedule.create',N'schedule.update',N'schedule.delete',N'schedule.block',N'schedule.unblock')
 WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
+-- Bloque 12 (2026-12-30): el administrador de empresa conecta las webs de su empresa (settings.integrations).
+INSERT INTO dbo.RolePermission (RoleId, PermissionId)
+SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code = N'settings.integrations'
+WHERE r.Code = N'COMPANY_ADMIN' AND NOT EXISTS (SELECT 1 FROM dbo.RolePermission x WHERE x.RoleId = r.RoleId AND x.PermissionId = p.PermissionId);
 -- Decisión 2026-12-29: el operador también crea reservas (directas o a nombre de una empresa aliada). Solo edita y cancela las directas.
 INSERT INTO dbo.RolePermission (RoleId, PermissionId)
 SELECT r.RoleId, p.PermissionId FROM dbo.[Role] r JOIN dbo.Permission p ON p.Code IN (N'tour.view',N'tour.create',N'tour.update',N'tour.delete',N'tour.publish',N'tour.archive',N'schedule.view',N'schedule.create',N'schedule.update',N'schedule.delete',N'schedule.block',N'schedule.unblock',N'reservation.view',N'reservation.create',N'reservation.update',N'reservation.cancel',N'reservation.confirm',N'reservation.reject',N'reservation.complete',N'reservation.noshow',N'participant.view',N'participant.create',N'participant.update',N'participant.delete',N'report.dashboard')

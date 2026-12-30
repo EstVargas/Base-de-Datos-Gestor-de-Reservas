@@ -38,4 +38,5 @@ export const P = {
   reportCommissions: 'report.commissions',
   auditView: 'audit.view',
   reportSales: 'report.sales',
+  settingsIntegrations: 'settings.integrations',
 } as const;

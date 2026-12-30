@@ -10,7 +10,7 @@ public sealed record LedgerRow(
     Guid ReservationId, Guid? AllianceId, string Status, string PaymentMode, DateOnly TourDate,
     decimal UnitPrice, int Participants, string CurrencyCode, decimal CommissionAmount,
     decimal? PenaltyPercent, decimal? ChargedAmount, Guid? SettlementId, string? SettlementStatus, decimal? CommissionOverride,
-    string? SettlementCurrencyCode, decimal? ExchangeRate)
+    string? SettlementCurrencyCode, decimal? ExchangeRate, decimal? PaidOnline = null)
 {
     public decimal Total => UnitPrice * Participants;
 
@@ -26,8 +26,8 @@ public sealed record LedgerRow(
     /// </summary>
     public decimal OperatorCollects =>
         PaymentRules.Settleable.Contains(Status) || Status == Codes.Reservation.Rejected
-            ? Balance.CollectedByOperator
-            : PaymentRules.DueAtTour(PaymentMode, Total, CommissionAmount);
+            ? PaymentRules.AfterPaidOnline(Balance.CollectedByOperator, PaidOnline)
+            : PaymentRules.AfterPaidOnline(PaymentRules.DueAtTour(PaymentMode, Total, CommissionAmount), PaidOnline);
 
     /// <summary>Moneda en que se liquida: la de la alianza al reservar (las reservas anteriores, su propia moneda).</summary>
     public string Currency => SettlementCurrencyCode ?? CurrencyCode;
@@ -44,7 +44,7 @@ public static class Ledger
         r.ReservationId, r.AllianceId, r.ReservationStatus!.Code, r.PaymentMode, r.TourDate,
         r.PriceSnapshot, r.NumberOfParticipants, r.CurrencyCode, r.CommissionAmountSnapshot,
         r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement != null ? r.Settlement.Status : null, r.CommissionOverride,
-        r.SettlementCurrencyCode, r.ExchangeRateSnapshot));
+        r.SettlementCurrencyCode, r.ExchangeRateSnapshot, r.WebsiteBooking != null ? r.WebsiteBooking.PaidAmount : null));
 
     /// <summary>
     /// Crédito usado de una alianza, en su moneda: reservas a crédito abiertas (total menos comisión) más las terminadas

@@ -7,29 +7,34 @@ using Microsoft.EntityFrameworkCore;
 namespace GestorReservas.Application.Reports;
 
 /// <summary>
-/// Dinero de una o varias reservas, en la moneda del tour. Total = CommissionCollected + Balance + OnCredit.
+/// Dinero de una o varias reservas, en la moneda del tour. Total = CommissionCollected + Balance + OnCredit + PaidOnline.
 /// </summary>
 /// <param name="Total">Precio del tour, o lo que se cobró al final si la reserva ya terminó.</param>
 /// <param name="CommissionCollected">Comisión que la reservante ya se dejó de lo que cobró al cliente.</param>
 /// <param name="Balance">Lo que el cliente le paga a la operadora el día del tour.</param>
 /// <param name="OnCredit">Lo que la reservante le queda debiendo a la operadora.</param>
 /// <param name="CommissionOwed">Comisión que la operadora le queda debiendo a la reservante.</param>
+/// <param name="PaidOnline">Lo que el cliente ya le pagó a la operadora en su web.</param>
 public sealed record OperationsMoney(
-    decimal Total, decimal CommissionCollected, decimal Balance, decimal OnCredit, decimal CommissionOwed)
+    decimal Total, decimal CommissionCollected, decimal Balance, decimal OnCredit, decimal CommissionOwed, decimal PaidOnline = 0)
 {
-    /// <summary>Lo que le queda a la operadora: lo que cobra más el crédito, menos las comisiones que debe.</summary>
-    public decimal Net => Balance + OnCredit - CommissionOwed;
+    /// <summary>Lo que le queda a la operadora: lo que cobra (también en su web) más el crédito, menos las comisiones que debe.</summary>
+    public decimal Net => Balance + PaidOnline + OnCredit - CommissionOwed;
 
-    public static OperationsMoney From(ReservationBalance b) => new(
-        b.Charged, b.Charged - b.CollectedByOperator - b.ReservantOwes, b.CollectedByOperator, b.ReservantOwes, b.OperatorOwes);
+    public static OperationsMoney From(ReservationBalance b, decimal? paidOnline)
+    {
+        var balance = PaymentRules.AfterPaidOnline(b.CollectedByOperator, paidOnline);
+        return new(b.Charged, b.Charged - b.CollectedByOperator - b.ReservantOwes, balance, b.ReservantOwes, b.OperatorOwes, b.CollectedByOperator - balance);
+    }
 
     public static OperationsMoney Sum(IEnumerable<OperationsMoney> items) => items.Aggregate(
-        new OperationsMoney(0, 0, 0, 0, 0),
+        new OperationsMoney(0, 0, 0, 0, 0, 0),
         (a, b) => new(a.Total + b.Total, a.CommissionCollected + b.CommissionCollected, a.Balance + b.Balance,
-            a.OnCredit + b.OnCredit, a.CommissionOwed + b.CommissionOwed));
+            a.OnCredit + b.OnCredit, a.CommissionOwed + b.CommissionOwed, a.PaidOnline + b.PaidOnline));
 }
 
 /// <param name="ReservantName">Null si la reserva no viene de una empresa aliada.</param>
+/// <param name="PaymentMode">El de la reserva, o PAID_ONLINE si el cliente ya pagó en la web de la operadora.</param>
 public sealed record OperationsLine(
     Guid ReservationId, string Status, string StartTime, string TourName, string? ReservantName, string? BranchName,
     string? ContactName, string? ContactPhone, int People, string? PickupNotes, string PaymentMode, string CurrencyCode, OperationsMoney Money);
@@ -80,6 +85,7 @@ public sealed class DailyOperationsService(IAppDbContext db, ICurrentUser user)
                 ReservantName = r.AllianceId == null ? null : r.Alliance!.ReservantCompany!.CommercialName, BranchName = r.Branch!.Name,
                 r.NumberOfParticipants, r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime,
                 r.PaymentMode, r.PriceSnapshot, r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.CommissionOverride,
+                PaidOnline = r.WebsiteBooking != null ? r.WebsiteBooking.PaidAmount : null,
                 // El primero que tenga teléfono; si nadie tiene, el primero.
                 Contact = r.Participants.OrderBy(p => p.Phone == null || p.Phone == "" ? 1 : 0).ThenBy(p => p.LastName).ThenBy(p => p.FirstName)
                     .Select(p => new { p.FirstName, p.LastName, p.Phone }).FirstOrDefault(),
@@ -90,11 +96,11 @@ public sealed class DailyOperationsService(IAppDbContext db, ICurrentUser user)
             var total = r.PriceSnapshot * r.NumberOfParticipants;
             // Una reserva confirmada todavía no tiene cobro final: se espera el total.
             var charged = r.ChargedAmount ?? PaymentRules.DefaultCharge(r.Status, total, r.PenaltyPercent) ?? total;
-            var money = OperationsMoney.From(PaymentRules.Balance(r.PaymentMode, total, r.CommissionAmountSnapshot, charged, r.CommissionOverride));
+            var money = OperationsMoney.From(PaymentRules.Balance(r.PaymentMode, total, r.CommissionAmountSnapshot, charged, r.CommissionOverride), r.PaidOnline);
             var line = new OperationsLine(r.ReservationId, r.Status, r.StartTime.ToString("HH:mm"), r.TourName, r.ReservantName, r.BranchName,
                 r.Contact is null ? null : $"{r.Contact.FirstName} {r.Contact.LastName}".Trim(),
                 string.IsNullOrWhiteSpace(r.Contact?.Phone) ? null : r.Contact.Phone,
-                r.NumberOfParticipants, r.PickupNotes, r.PaymentMode, r.CurrencyCode, money);
+                r.NumberOfParticipants, r.PickupNotes, r.PaidOnline > 0 ? Codes.WebsitePayment.PaidOnline : r.PaymentMode, r.CurrencyCode, money);
             var type = r.PickupType is null or Codes.Pickup.OwnWay ? r.PickupType : PickupGroup;
             return (Line: line, Type: type, Time: type == PickupGroup ? r.PickupTime : null,
                 Place: type == PickupGroup ? CleanPlace(r.PickupAddress) : null);

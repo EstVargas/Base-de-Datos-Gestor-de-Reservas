@@ -7,7 +7,7 @@ El plan del MVP, las reglas de negocio y el registro de decisiones están en el 
 
 | Carpeta | Contenido |
 | --- | --- |
-| `database/` | Scripts del esquema (31 tablas) y datos iniciales. Ver `database/README.md`. |
+| `database/` | Scripts del esquema (36 tablas) y datos iniciales. Ver `database/README.md`. |
 | `docs/` | Especificación y modelos (Word y PDF). |
 | `src/backend/` | API en .NET 10 con Clean Architecture. |
 | `src/frontend/` | Aplicación web en React y TypeScript (español e inglés). |
@@ -57,6 +57,7 @@ Primero llamar a `POST /api/auth/login` y copiar el `accessToken` en la sección
 | Disponibilidad | `GET /api/tours/{id}/availability?from=AAAA-MM-DD&to=AAAA-MM-DD` |
 | Reservas | `/api/reservations`, más `/confirm`, `/reject`, `/cancel`, `/complete`, `/no-show` |
 | Reportes | `GET /api/reports/daily-operations?date=AAAA-MM-DD` (operaciones del día de la operadora) |
+| Webs conectadas | `POST /api/web/{clave}` (la llama la web de la empresa), `/api/companies/{id}/websites`, `/api/websites/{id}`, `/api/companies/{id}/web-bookings`, `/api/web-bookings/{id}/create`, `/resolve` |
 | Administración | `GET /api/catalogs` (roles y permisos), `GET /api/audit` (bitácora) |
 | Salud | `GET /health` |
 

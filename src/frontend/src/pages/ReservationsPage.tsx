@@ -42,6 +42,7 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
             <>
               {isReservant ? r.operatorName : (r.reservantName ?? t('booking.direct'))}
               {!isReservant ? <div className="muted small">{r.branchName}</div> : null}
+              {r.websiteName ? <div className="muted small">{t('websites.from', { name: r.websiteName })}</div> : null}
             </>
           ),
         },
@@ -54,7 +55,7 @@ export function ReservationTable({ rows, empty }: { rows: ReservationSummary[]; 
           cell: (r) => (
             <>
               <strong>{fmt.money(r.balance, r.currencyCode)}</strong>
-              <div className="muted small">{t(`payment.short.${r.paymentMode}`)}</div>
+              <div className="muted small">{t(`payment.short.${r.paidOnline ? 'PAID_ONLINE' : r.paymentMode}`)}</div>
             </>
           ),
         },

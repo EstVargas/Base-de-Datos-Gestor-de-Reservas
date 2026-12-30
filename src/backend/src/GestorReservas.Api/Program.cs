@@ -48,6 +48,7 @@ builder.Services
         o.TokenValidationParameters = JwtTokenService.AccessValidation(jwt);
     });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(WebsiteEndpoints.ConfigureRateLimit);
 
 // Envío de avisos pendientes (en las pruebas se envían a mano para poder revisar el estado PENDING).
 if (!builder.Environment.IsEnvironment("Testing") && builder.Configuration.GetValue("Notifications:Enabled", true))
@@ -60,6 +61,7 @@ app.UseExceptionHandler();
 app.Use(HttpRequestInfo.Middleware);
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Documentación y página de prueba de la API en /scalar (solo en Development).
 if (app.Environment.IsDevelopment())
@@ -80,6 +82,7 @@ app.MapReservationEndpoints();
 app.MapAdminEndpoints();
 app.MapSettlementEndpoints();
 app.MapReportEndpoints();
+app.MapWebsiteEndpoints();
 
 // Primer Super Admin, solo si se configuró y todavía no existe.
 using (var scope = app.Services.CreateScope())

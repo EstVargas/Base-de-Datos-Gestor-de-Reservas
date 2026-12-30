@@ -11,6 +11,9 @@ using static GestorReservas.Domain.Common.Codes.Reservation;
 
 namespace GestorReservas.Application.Reservations;
 
+/// <summary>La web de la que llega una reserva. LinkAsync corre en la misma transacción, así nunca queda una reserva sin su origen.</summary>
+public sealed record WebsiteOrigin(string SiteName, Func<Reservation, CancellationToken, Task> LinkAsync);
+
 /// <summary>Reservas y participantes (spec 2.5 a 2.10, 4.10, 4.11, 6.1).</summary>
 public sealed class ReservationService(
     IAppDbContext db, IUnitOfWork uow, ICurrentUser user, Catalogs catalogs, NotificationQueue notifications, IClock clock)
@@ -39,16 +42,18 @@ public sealed class ReservationService(
                 OperatorName = r.TourSchedule.Tour.OperatorCompany!.CommercialName,
                 ReservantName = r.AllianceId == null ? null : r.Alliance!.ReservantCompany!.CommercialName,
                 BranchName = r.Branch!.Name, r.NumberOfParticipants, r.PriceSnapshot, r.CurrencyCode, r.CreatedAt, r.PaymentMode,
+                WebsiteId = r.WebsiteBooking != null ? (Guid?)r.WebsiteBooking.WebsiteConnectionId : null,
                 r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, OperatorAddress = r.TourSchedule.Tour.OperatorCompany!.Address,
             }).ToListAsync(ct);
 
         var ids = rows.Select(r => r.ReservationId).ToList();
         var ledger = await Ledger.Rows(db.Reservations.Where(r => ids.Contains(r.ReservationId))).ToDictionaryAsync(r => r.ReservationId, ct);
+        var sites = await WebsiteNamesAsync(rows.Select(r => r.WebsiteId), ct);
 
         var items = rows.Select(r => new ReservationSummary(r.ReservationId, r.Status, r.TourDate, Time(r.StartTime), r.TourId, r.TourName,
             r.OperatorName, r.ReservantName, r.BranchName, r.NumberOfParticipants, r.PriceSnapshot * r.NumberOfParticipants,
             r.CurrencyCode, r.CreatedAt, Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, r.OperatorAddress), r.PaymentMode,
-            ledger[r.ReservationId].OperatorCollects)).ToList();
+            ledger[r.ReservationId].OperatorCollects, r.WebsiteId is { } w ? sites.GetValueOrDefault(w) : null, ledger[r.ReservationId].PaidOnline)).ToList();
         return new(items, total, page.SafePage, page.SafeSize);
     }
 
@@ -61,6 +66,7 @@ public sealed class ReservationService(
             .Include(x => x.TourSchedule!).ThenInclude(s => s.Tour!).ThenInclude(t => t.OperatorCompany)
             .Include(x => x.Participants)
             .Include(x => x.Settlement)
+            .Include(x => x.WebsiteBooking)
             .FirstOrDefaultAsync(x => x.ReservationId == id, ct) ?? throw new NotFoundException("Reservation");
 
         var statusCodes = await db.ReservationStatuses.ToDictionaryAsync(s => s.Id, s => s.Code, ct);
@@ -69,6 +75,8 @@ public sealed class ReservationService(
         var start = OperationRules.StartUtc(r.TourDate, r.TourSchedule!.StartTime, r.TimeZoneId);
         var status = r.ReservationStatus!.Code;
         var operatorCompany = r.TourSchedule.Tour!.OperatorCompany!;
+        var web = r.WebsiteBooking;
+        var site = web is null ? null : (await WebsiteNamesAsync([web.WebsiteConnectionId], ct)).GetValueOrDefault(web.WebsiteConnectionId);
         return new ReservationDto(
             r.ReservationId, status, r.AllianceId,
             r.TourSchedule.TourId, r.TourSchedule.Tour.Name, r.TourScheduleId, r.TourDate, Time(r.TourSchedule.StartTime), r.TimeZoneId,
@@ -85,14 +93,23 @@ public sealed class ReservationService(
                 statusCodes.GetValueOrDefault(h.NewStatusId, "?"), h.ChangedAt, h.ChangedBy, h.Notes)).ToList(),
             Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, operatorCompany.Address),
             r.TourSchedule.Tour.OffersPickup, operatorCompany.Address, r.Branch.Address,
-            PaymentOf(r, status), user.IsSuperAdmin || user.CompanyId == BookingCompanyId(r));
+            PaymentOf(r, status), user.IsSuperAdmin || user.CompanyId == BookingCompanyId(r),
+            web is null ? null : new ReservationWebsiteDto(site ?? "", web.ExternalReference, web.PaidAmount));
+    }
+
+    /// <summary>Incluye las webs eliminadas: la reserva sigue diciendo de dónde vino.</summary>
+    private async Task<Dictionary<Guid, string>> WebsiteNamesAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var wanted = ids.OfType<Guid>().Distinct().ToList();
+        return wanted.Count == 0 ? [] : await db.WebsiteConnections.IgnoreQueryFilters([QueryFilters.SoftDelete])
+            .Where(c => wanted.Contains(c.WebsiteConnectionId)).ToDictionaryAsync(c => c.WebsiteConnectionId, c => c.Name, ct);
     }
 
     private ReservationPaymentDto PaymentOf(Reservation r, string status)
     {
         var row = new LedgerRow(r.ReservationId, r.AllianceId, status, r.PaymentMode, r.TourDate, r.PriceSnapshot, r.NumberOfParticipants,
             r.CurrencyCode, r.CommissionAmountSnapshot, r.PenaltyPercent, r.ChargedAmount, r.SettlementId, r.Settlement?.Status, r.CommissionOverride,
-            r.SettlementCurrencyCode, r.ExchangeRateSnapshot);
+            r.SettlementCurrencyCode, r.ExchangeRateSnapshot, r.WebsiteBooking?.PaidAmount);
         var final = PaymentRules.Settleable.Contains(status) || status == Rejected;
         var balance = final ? row.Balance : null;
         var operatorSide = user.IsSuperAdmin || user.CompanyId == OperatorId(r);
@@ -163,7 +180,10 @@ public sealed class ReservationService(
     /// La reservante crea la reserva y la operadora la confirma. Desde 2026-12-29 también la crea la operadora: directa
     /// (sin alianza ni comisión) o a nombre de una empresa aliada, con su contrato. Esas quedan confirmadas al crearlas.
     /// </summary>
-    public async Task<ReservationDto> CreateAsync(CreateReservationRequest req, CancellationToken ct)
+    public Task<ReservationDto> CreateAsync(CreateReservationRequest req, CancellationToken ct) => CreateAsync(req, null, ct);
+
+    /// <param name="web">Si llegó de una web conectada (bloque 12). Sin la hora de pick up queda Solicitada, y la operadora la pone al confirmar.</param>
+    public async Task<ReservationDto> CreateAsync(CreateReservationRequest req, WebsiteOrigin? web, CancellationToken ct)
     {
         ValidateParticipants(req.Participants);
 
@@ -173,7 +193,8 @@ public sealed class ReservationService(
         var pickup = ResolvePickup(req.Pickup, target.Schedule.Tour!, branch);
         var count = req.Participants.Count;
         var byOperator = alliance is null || user.CompanyId == target.OperatorCompanyId;
-        TimeOnly? pickupTime = byOperator && NeedsPickupTime(pickup.Type) ? ParsePickupTime(req.PickupTime, target.Schedule.StartTime) : null;
+        var confirmed = byOperator && (web is null || !NeedsPickupTime(pickup.Type) || !string.IsNullOrWhiteSpace(req.PickupTime));
+        TimeOnly? pickupTime = confirmed && NeedsPickupTime(pickup.Type) ? ParsePickupTime(req.PickupTime, target.Schedule.StartTime) : null;
         var commission = alliance is null
             ? NoCommission with { Currency = target.Schedule.CurrencyCode }
             : await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
@@ -193,7 +214,7 @@ public sealed class ReservationService(
                 await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
                     target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
             }
-            var status = byOperator ? Confirmed : Requested;
+            var status = confirmed ? Confirmed : Requested;
 
             var reservation = new Reservation
             {
@@ -204,7 +225,7 @@ public sealed class ReservationService(
                 TourDate = req.TourDate,
                 TimeZoneId = target.TimeZoneId,
                 ReservationStatusId = await catalogs.IdAsync<ReservationStatus>(status, tct),
-                ConfirmationDate = byOperator ? clock.UtcNow : null,
+                ConfirmationDate = confirmed ? clock.UtcNow : null,
                 NumberOfParticipants = count,
                 // Spec 2.10: precio y comisión se copian al reservar y no cambian después.
                 PriceSnapshot = target.Schedule.CurrentPrice,
@@ -226,14 +247,16 @@ public sealed class ReservationService(
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
-            await AddHistoryAsync(reservation.ReservationId, null, status, alliance is not null && byOperator ? "Creada por la operadora." : null, tct);
-            if (!byOperator)
+            await AddHistoryAsync(reservation.ReservationId, null, status, web is not null ? $"Recibida de la web {web.SiteName}." : alliance is not null && byOperator ? "Creada por la operadora." : null, tct);
+            if (!confirmed)
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Created, target.OperatorEmail, tct);
             else if (alliance is not null)
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Confirmed, branch.Email ?? branch.Company!.Email, tct);
-            if (byOperator)
+            if (confirmed)
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.CustomerConfirmed, req.Participants.Select(p => p.Email), tct);
             await db.SaveChangesAsync(tct);
+            if (web is not null)
+                await web.LinkAsync(reservation, tct);
             return reservation.ReservationId;
         }, ct);
 

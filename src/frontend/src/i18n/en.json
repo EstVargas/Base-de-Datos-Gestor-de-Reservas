@@ -19,7 +19,10 @@
     "logout": "Log out",
     "menu": "Menu",
     "billing": "Billing",
-    "accounts": "Partner accounts"
+    "accounts": "Partner accounts",
+    "websites": "Website bookings",
+    "webReviewCount_one": "{{count}} website booking to review",
+    "webReviewCount_other": "{{count}} website bookings to review"
   },
   "common": {
     "loading": "Loading…",
@@ -132,7 +135,10 @@
     "alliance_not_accepted": "The reservant company hasn't accepted this alliance yet.",
     "alliance_not_pending": "This alliance is no longer waiting for an answer.",
     "alliance_closed": "This alliance is closed. Create a new one for the reservant company to accept.",
-    "alliance_terms_changed": "The operator changed the terms. Review them again before accepting."
+    "alliance_terms_changed": "The operator changed the terms. Review them again before accepting.",
+    "already_created": "That reservation was already created.",
+    "not_in_review": "It isn't waiting for review anymore.",
+    "too_many_websites": "You reached the maximum number of connected websites."
   },
   "status": {
     "ACTIVE": "Active",
@@ -508,7 +514,8 @@
     "short": {
       "FULL_AT_TOUR": "Pays all at the tour",
       "COMMISSION_PREPAID": "Commission collected",
-      "CREDIT": "Credit"
+      "CREDIT": "Credit",
+      "PAID_ONLINE": "Paid on the website"
     },
     "balance": "Balance",
     "balanceAtTour": "Balance to collect on the tour day",
@@ -663,7 +670,8 @@
     "modeShort": {
       "FULL_AT_TOUR": "Pays in full at the tour",
       "COMMISSION_PREPAID": "Commission already collected",
-      "CREDIT": "Credit"
+      "CREDIT": "Credit",
+      "PAID_ONLINE": "Paid on the website"
     },
     "total": "Total",
     "balance": "Balance to collect",
@@ -680,6 +688,126 @@
     "net": "Left for the operator",
     "pickupTime": "Pick-up time",
     "place": "Place",
-    "phone": "Phone"
+    "phone": "Phone",
+    "paidOnline": "Already paid on the website"
+  },
+  "websites": {
+    "title": "Website bookings",
+    "subtitle": "Bookings that arrive from your company's websites.",
+    "pickCompany": "Pick a company first.",
+    "received": "Received bookings",
+    "site": "Website",
+    "customer": "Customer",
+    "booking": "Booking",
+    "reason": "What to check",
+    "status": {
+      "REVIEW": "To review",
+      "CREATED": "Created",
+      "DISCARDED": "Discarded"
+    },
+    "nothingToReview": "Nothing to review.",
+    "noBookings": "No bookings here yet.",
+    "seeReservation": "View reservation",
+    "pickTour": "Pick tour",
+    "complete": "Complete",
+    "markReviewed": "Mark as reviewed",
+    "discard": "Discard",
+    "confirmDiscard": "Discard this booking? It won't be created in the system.",
+    "created": "Reservation created.",
+    "mapped": "Tour saved. The bookings waiting for it were created, except those that need something else.",
+    "sites": "Connected websites",
+    "connect": "Connect a website",
+    "edit": "Edit website",
+    "noSites": "No connected websites yet.",
+    "active": "Receiving",
+    "paused": "Paused",
+    "lastReceived_one": "Last received: {{date}} · {{count}} in total",
+    "lastReceived_other": "Last received: {{date}} · {{count}} in total",
+    "neverReceived": "No bookings have arrived yet.",
+    "newKey": "Change address",
+    "confirmNewKey": "Create a new address for {{name}}? The old one stops working immediately.",
+    "confirmDelete": "Delete {{name}}? It will stop receiving bookings. The ones already received are kept.",
+    "products": "Website products",
+    "byTime": "by the website's time",
+    "byTimeHint": "If the tour has only one active schedule, that one is used.",
+    "noProducts": "When the first booking arrives you can pick which tour it is.",
+    "addProduct": "Add product",
+    "confirmRemoveProduct": "Remove {{name}}? Its next bookings will wait for review.",
+    "productName": "Product on the website",
+    "productHint": "Write it exactly as on the website.",
+    "address": "Private address",
+    "addressOnce": "Copy this address now: it won't be shown again. Anyone who has it can send bookings in your name, so don't publish it.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "howTo": "What to do on the website",
+    "how": {
+      "woo": {
+        "title": "WooCommerce:",
+        "text": "in Settings, Advanced, Webhooks, add one with the topic “Order updated” and paste the address in “Delivery URL”. The booking comes in once the order is paid."
+      },
+      "form": {
+        "title": "WordPress form or other:",
+        "text": "use the form's webhook option or plugin and paste the address as the destination (POST)."
+      },
+      "custom": {
+        "title": "Custom website:",
+        "text": "from the website's server, send each booking by POST to the address, as JSON: bookingId, tour, date (YYYY-MM-DD), time, people, name, email, phone, pickup and notes."
+      }
+    },
+    "nameHint": "To recognize it in reservations.",
+    "url": "Website address",
+    "branch": "Branch for its reservations",
+    "payment": {
+      "FULL_AT_TOUR": "Pays in full on the tour day",
+      "PAID_ONLINE": "Already paid in full on the website",
+      "COMMISSION_PREPAID": "Paid the commission on the website",
+      "CREDIT": "Paid in full on the website (credit)"
+    },
+    "paymentHelp": {
+      "FULL_AT_TOUR": "The operator collects the full amount.",
+      "PAID_ONLINE": "The balance is zero, so the customer isn't charged again.",
+      "COMMISSION_PREPAID": "The operator collects only the balance.",
+      "CREDIT": "Your company pays the operator in the settlement. The alliance must allow credit."
+    },
+    "dateOrder": "Dates like 05/01/2027",
+    "dmy": "Day first (January 5)",
+    "mdy": "Month first (May 1)",
+    "receive": "Receive bookings from this website",
+    "fields": "Data the website sends",
+    "fieldsHelp": "Common names are recognized automatically. If something doesn't come through right, pick which field of the last received booking it comes from.",
+    "automatic": "Automatic",
+    "field": {
+      "product": "Tour or product",
+      "date": "Tour date",
+      "time": "Tour time",
+      "people": "People",
+      "name": "Full name",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "email": "Email",
+      "phone": "Phone",
+      "pickup": "Pick-up place",
+      "notes": "Notes",
+      "reference": "Booking number"
+    },
+    "issue": {
+      "processing": "Processing didn't finish. Complete it by hand.",
+      "missing_product": "The website didn't say which tour.",
+      "missing_date": "The date is missing or unclear.",
+      "missing_people": "The number of people is missing or unclear.",
+      "missing_name": "The customer's name is missing.",
+      "missing_pickup": "The tour includes pick-up and the website didn't say where.",
+      "product_not_mapped": "Pick which tour this product is.",
+      "schedule_unknown": "It isn't clear what time the tour is.",
+      "changed_on_site": "It changed on the website after it was created. Check the reservation and make the change if needed.",
+      "cancelled_on_site": "It was cancelled on the website. Cancel the reservation here if needed.",
+      "validation": "Some of the data isn't valid."
+    },
+    "inSite": "On the website: {{value}}",
+    "pickupLater": "Optional: without it, the reservation waits for confirmation.",
+    "rawData": "Everything the website sent",
+    "from": "Website: {{name}}",
+    "origin": "Came from website",
+    "reference": "Number on the website: {{value}}"
   }
 }

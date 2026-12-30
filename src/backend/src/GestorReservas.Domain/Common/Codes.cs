@@ -52,6 +52,23 @@ public static class Codes
         public static readonly string[] All = [FullAtTour, CommissionPrepaid, Credit];
     }
 
+    /// <summary>Cómo pagan los clientes de una web conectada (bloque 12).</summary>
+    public static class WebsitePayment
+    {
+        /// <summary>El cliente ya le pagó todo a la operadora en su web. La reserva es directa y su balance queda en 0.</summary>
+        public const string PaidOnline = "PAID_ONLINE";
+        public static readonly string[] ForOperator = [PaymentMode.FullAtTour, PaidOnline];
+        public static readonly string[] ForReservant = PaymentMode.All;
+    }
+
+    public static class WebBooking
+    {
+        public const string Review = "REVIEW";
+        public const string Created = "CREATED";
+        public const string Discarded = "DISCARDED";
+        public static readonly string[] All = [Review, Created, Discarded];
+    }
+
     public static class SettlementStatus
     {
         public const string Proposed = "PROPOSED";

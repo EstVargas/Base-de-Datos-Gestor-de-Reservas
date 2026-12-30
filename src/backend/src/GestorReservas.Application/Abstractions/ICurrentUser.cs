@@ -8,6 +8,8 @@ public interface ICurrentUser
     Guid? BranchId { get; }
     bool IsSuperAdmin { get; }
     bool HasPermission(string permissionCode);
+    /// <summary>La petición viene de una web conectada (bloque 12): actúa por la empresa, a nombre de quien la conectó.</summary>
+    bool IsIntegration => false;
 }
 
 /// <summary>Datos de la petición que se guardan en la auditoría (spec 2.12).</summary>

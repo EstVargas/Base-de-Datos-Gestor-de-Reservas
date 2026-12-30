@@ -17,7 +17,21 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public Guid? CompanyId => ReadGuid(AppClaims.CompanyId);
     public Guid? BranchId => ReadGuid(AppClaims.BranchId);
     public bool IsSuperAdmin => Principal?.FindFirst(AppClaims.Role)?.Value == Codes.Role.SuperAdmin;
+    public bool IsIntegration => Principal?.HasClaim(c => c.Type == AppClaims.Integration) == true;
     public bool HasPermission(string permissionCode) => Principal?.HasClaim(AppClaims.Permission, permissionCode) == true;
+}
+
+/// <summary>Identidad de una web conectada durante una petición. No tiene permisos ni rol: solo sirve para recibir reservas.</summary>
+public static class IntegrationIdentity
+{
+    public static System.Security.Claims.ClaimsPrincipal For(Guid userId, Guid companyId, Guid branchId) => new(
+        new System.Security.Claims.ClaimsIdentity(
+        [
+            new(AppClaims.UserId, userId.ToString()),
+            new(AppClaims.CompanyId, companyId.ToString()),
+            new(AppClaims.BranchId, branchId.ToString()),
+            new(AppClaims.Integration, "1"),
+        ], "WebsiteConnection"));
 }
 
 /// <summary>Identificador de correlación por petición (cabecera X-Correlation-Id), IP y navegador para la auditoría.</summary>

@@ -151,6 +151,8 @@ public class Reservation : SoftDeletableEntity
     public TourSchedule? TourSchedule { get; set; }
     public ReservationStatus? ReservationStatus { get; set; }
     public ICollection<Participant> Participants { get; set; } = [];
+    /// <summary>De qué web llegó. Null si se reservó en el sistema, o si la web es de otra empresa.</summary>
+    public WebsiteBooking? WebsiteBooking { get; set; }
 }
 
 public class Participant : SoftDeletableEntity
