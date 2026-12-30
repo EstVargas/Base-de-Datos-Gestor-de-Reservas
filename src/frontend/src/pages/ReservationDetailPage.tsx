@@ -126,6 +126,11 @@ export function ReservationDetailPage() {
       />
       {notice ? <Notice>{notice}</Notice> : null}
       <ErrorBanner error={error} />
+      {r.tourPrice ? (
+        <div className="alert alert-info">
+          {t('websites.otherPrice', { price: fmt.money(r.unitPrice, r.currencyCode), tour: fmt.money(r.tourPrice.unitPrice, r.tourPrice.currencyCode) })}
+        </div>
+      ) : null}
       {!r.canModify && r.canManage && !direct && ['REQUESTED', 'CONFIRMED'].includes(r.status) && can(P.reservationUpdate) ? (
         <div className="alert alert-info">{t('reservation.windowClosed')}</div>
       ) : null}

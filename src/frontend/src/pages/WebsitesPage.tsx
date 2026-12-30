@@ -10,7 +10,7 @@ import { Button, Card, DataTable, Empty, ErrorBanner, Field, Loading, Modal, Not
 import { CompleteWebBooking, useIssueText } from '../components/forms/CompleteWebBooking';
 import { useFormat } from '../lib/format';
 
-const FIELDS = ['product', 'date', 'time', 'people', 'name', 'firstName', 'lastName', 'email', 'phone', 'pickup', 'notes', 'reference'];
+const FIELDS = ['product', 'date', 'time', 'people', 'name', 'firstName', 'lastName', 'email', 'phone', 'pickup', 'notes', 'reference', 'totalPrice', 'unitPrice', 'currency'];
 
 /** Webs de la empresa que envían sus reservas al sistema: las que hay que revisar, y (el administrador) cómo está conectada cada una. */
 export function WebsitesPage() {

@@ -751,7 +751,7 @@
       },
       "custom": {
         "title": "Custom website:",
-        "text": "from the website's server, send each booking by POST to the address, as JSON: bookingId, tour, date (YYYY-MM-DD), time, people, name, email, phone, pickup and notes."
+        "text": "from the website's server, send each booking by POST to the address, as JSON: bookingId, tour, date (YYYY-MM-DD), time, people, name, email, phone, pickup, notes, totalPrice (booking total) and currency."
       }
     },
     "nameHint": "To recognize it in reservations.",
@@ -788,7 +788,10 @@
       "phone": "Phone",
       "pickup": "Pick-up place",
       "notes": "Notes",
-      "reference": "Booking number"
+      "reference": "Booking number",
+      "totalPrice": "Total price",
+      "unitPrice": "Price per person",
+      "currency": "Currency"
     },
     "issue": {
       "processing": "Processing didn't finish. Complete it by hand.",
@@ -801,13 +804,20 @@
       "schedule_unknown": "It isn't clear what time the tour is.",
       "changed_on_site": "It changed on the website after it was created. Check the reservation and make the change if needed.",
       "cancelled_on_site": "It was cancelled on the website. Cancel the reservation here if needed.",
-      "validation": "Some of the data isn't valid."
+      "validation": "Some of the data isn't valid.",
+      "price_unclear": "It isn't clear if the price is per person or the total. An admin can set it once in Edit, “Data the website sends”.",
+      "currency_not_allowed": "The alliance doesn't work in the currency of the website's price. Enter the price in one of the alliance's currencies."
     },
     "inSite": "On the website: {{value}}",
     "pickupLater": "Optional: without it, the reservation waits for confirmation.",
     "rawData": "Everything the website sent",
     "from": "Website: {{name}}",
     "origin": "Came from website",
-    "reference": "Number on the website: {{value}}"
+    "reference": "Number on the website: {{value}}",
+    "unitPrice": "Price per person",
+    "priceFromSite": "From the website.",
+    "priceUnclearHint": "The website sent a price, but it isn't clear if it's per person or the total.",
+    "priceMissingHint": "The website didn't send it. Empty: the tour's price.",
+    "otherPrice": "This booking came from a website with a price of {{price}} per person. The tour's price is {{tour}}."
   }
 }

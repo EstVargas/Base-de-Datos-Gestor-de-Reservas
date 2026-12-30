@@ -11,8 +11,8 @@ using static GestorReservas.Domain.Common.Codes.Reservation;
 
 namespace GestorReservas.Application.Reservations;
 
-/// <summary>La web de la que llega una reserva. LinkAsync corre en la misma transacción, así nunca queda una reserva sin su origen.</summary>
-public sealed record WebsiteOrigin(string SiteName, Func<Reservation, CancellationToken, Task> LinkAsync);
+/// <summary>La web de la que llega una reserva y su precio por persona (null: el del tour). LinkAsync corre en la misma transacción, así nunca queda una reserva sin su origen.</summary>
+public sealed record WebsiteOrigin(string SiteName, decimal? UnitPrice, string? CurrencyCode, Func<Reservation, CancellationToken, Task> LinkAsync);
 
 /// <summary>Reservas y participantes (spec 2.5 a 2.10, 4.10, 4.11, 6.1).</summary>
 public sealed class ReservationService(
@@ -94,7 +94,17 @@ public sealed class ReservationService(
             Pickup(r.PickupType, r.PickupAddress, r.PickupNotes, r.PickupTime, operatorCompany.Address),
             r.TourSchedule.Tour.OffersPickup, operatorCompany.Address, r.Branch.Address,
             PaymentOf(r, status), user.IsSuperAdmin || user.CompanyId == BookingCompanyId(r),
-            web is null ? null : new ReservationWebsiteDto(site ?? "", web.ExternalReference, web.PaidAmount));
+            web is null ? null : new ReservationWebsiteDto(site ?? "", web.ExternalReference, web.PaidAmount),
+            await TourPriceAsync(r, status, ct));
+    }
+
+    /// <summary>Por confirmar y con un precio de la web distinto al del tour: la operadora debe saberlo antes de aceptarla.</summary>
+    private async Task<TourPriceDto?> TourPriceAsync(Reservation r, string status, CancellationToken ct)
+    {
+        var s = r.TourSchedule!;
+        if (status != Requested || (s.CurrentPrice == r.PriceSnapshot && s.CurrencyCode == r.CurrencyCode)) return null;
+        var fromWeb = await db.WebsiteBookings.IgnoreQueryFilters([QueryFilters.Tenant]).AnyAsync(b => b.ReservationId == r.ReservationId, ct);
+        return fromWeb ? new(s.CurrentPrice, s.CurrencyCode) : null;
     }
 
     /// <summary>Incluye las webs eliminadas: la reserva sigue diciendo de dónde vino.</summary>
@@ -195,10 +205,13 @@ public sealed class ReservationService(
         var byOperator = alliance is null || user.CompanyId == target.OperatorCompanyId;
         var confirmed = byOperator && (web is null || !NeedsPickupTime(pickup.Type) || !string.IsNullOrWhiteSpace(req.PickupTime));
         TimeOnly? pickupTime = confirmed && NeedsPickupTime(pickup.Type) ? ParsePickupTime(req.PickupTime, target.Schedule.StartTime) : null;
+        // Una reserva de una web entra con el precio que vio el cliente ahí (Esteban, 2026-12-30); la comisión se calcula sobre ese precio.
+        var price = web?.UnitPrice ?? target.Schedule.CurrentPrice;
+        var currency = web?.UnitPrice is null ? target.Schedule.CurrencyCode : web.CurrencyCode ?? target.Schedule.CurrencyCode;
         var commission = alliance is null
-            ? NoCommission with { Currency = target.Schedule.CurrencyCode }
-            : await CommissionForAsync(alliance, target.Schedule.TourId, target.Schedule.CurrencyCode, ct);
-        var commissionAmount = OperationRules.Commission(commission.Type, commission.Value, target.Schedule.CurrentPrice, count);
+            ? NoCommission with { Currency = currency }
+            : await CommissionForAsync(alliance, target.Schedule.TourId, currency, ct);
+        var commissionAmount = OperationRules.Commission(commission.Type, commission.Value, price, count);
         var mode = NormalizeMode(req.PaymentMode) ?? Codes.PaymentMode.FullAtTour;
         var policy = await db.TourCancellationRules.Where(x => x.TourId == target.Schedule.TourId).ToListAsync(ct);
 
@@ -211,8 +224,8 @@ public sealed class ReservationService(
             else
             {
                 await uow.LockAllianceAsync(alliance.AllianceId, tct);
-                await EnsurePaymentModeAsync(mode, alliance, target.Schedule.CurrencyCode, commission.Currency, commission.Rate,
-                    target.Schedule.CurrentPrice * count, commissionAmount, null, tct);
+                await EnsurePaymentModeAsync(mode, alliance, currency, commission.Currency, commission.Rate,
+                    price * count, commissionAmount, null, tct);
             }
             var status = confirmed ? Confirmed : Requested;
 
@@ -228,8 +241,8 @@ public sealed class ReservationService(
                 ConfirmationDate = confirmed ? clock.UtcNow : null,
                 NumberOfParticipants = count,
                 // Spec 2.10: precio y comisión se copian al reservar y no cambian después.
-                PriceSnapshot = target.Schedule.CurrentPrice,
-                CurrencyCode = target.Schedule.CurrencyCode,
+                PriceSnapshot = price,
+                CurrencyCode = currency,
                 // Comisión del tour en esta alianza si existe; si no, la general de la alianza.
                 CommissionTypeSnapshot = commission.Type,
                 CommissionValueSnapshot = commission.Value,
@@ -238,7 +251,7 @@ public sealed class ReservationService(
                 PaymentMode = mode,
                 CancellationPolicySnapshot = PolicyOf(target.Schedule.Tour!, policy).ToJson(),
                 // Se liquida en la moneda de la alianza, con el tipo de cambio de hoy.
-                SettlementCurrencyCode = alliance?.CurrencyCode ?? target.Schedule.CurrencyCode,
+                SettlementCurrencyCode = alliance?.CurrencyCode ?? currency,
                 ExchangeRateSnapshot = commission.Rate,
                 PickupType = pickup.Type,
                 PickupAddress = pickup.Address,
@@ -247,7 +260,7 @@ public sealed class ReservationService(
             };
             db.Reservations.Add(reservation);
             AddParticipants(reservation.ReservationId, req.Participants);
-            await AddHistoryAsync(reservation.ReservationId, null, status, web is not null ? $"Recibida de la web {web.SiteName}." : alliance is not null && byOperator ? "Creada por la operadora." : null, tct);
+            await AddHistoryAsync(reservation.ReservationId, null, status, web is not null ? WebNote(web, alliance is null, target.Schedule) : alliance is not null && byOperator ? "Creada por la operadora." : null, tct);
             if (!confirmed)
                 await notifications.QueueAsync(reservation.ReservationId, NotificationEvents.Created, target.OperatorEmail, tct);
             else if (alliance is not null)
@@ -261,6 +274,16 @@ public sealed class ReservationService(
         }, ct);
 
         return await GetAsync(id, ct);
+    }
+
+    /// <summary>La operadora ve el historial: en una reserva de su aliada no se le dice de qué web llegó, pero sí si el precio es otro.</summary>
+    private static string WebNote(WebsiteOrigin web, bool direct, TourSchedule s)
+    {
+        var note = direct ? $"Recibida de la web {web.SiteName}." : "Recibida de la web de la reservante.";
+        if (web.UnitPrice is not { } price) return note + " La web no mandó un precio: se usó el del tour.";
+        var currency = web.CurrencyCode ?? s.CurrencyCode;
+        return price == s.CurrentPrice && currency == s.CurrencyCode ? note : string.Create(CultureInfo.InvariantCulture,
+            $"{note} Precio de la web: {currency} {price:0.00} por persona; el del tour era {s.CurrencyCode} {s.CurrentPrice:0.00}.");
     }
 
     // ---------- Modificar ----------

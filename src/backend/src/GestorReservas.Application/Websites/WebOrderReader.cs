@@ -9,7 +9,22 @@ namespace GestorReservas.Application.Websites;
 /// <summary>Una reserva recibida, con los datos que se reconocieron. Lo que falta queda en null.</summary>
 public sealed record WebOrder(
     string? Product, DateOnly? Date, TimeOnly? Time, int? People,
-    string? FirstName, string? LastName, string? Email, string? Phone, string? Notes, string? Pickup);
+    string? FirstName, string? LastName, string? Email, string? Phone, string? Notes, string? Pickup, WebPrice? Price = null);
+
+/// <summary>
+/// El precio que mandó la web. PerPerson: true si es por persona, false si es el total, null si el nombre del campo no lo dice.
+/// Amount null: mandó un precio, pero no se entiende. CurrencyCode null: no dijo la moneda y se toma la del tour.
+/// </summary>
+public sealed record WebPrice(decimal? Amount, bool? PerPerson, string? CurrencyCode)
+{
+    /// <summary>Por persona, redondeado a dos decimales. Null si hay que preguntarle a alguien.</summary>
+    public decimal? UnitFor(int people)
+    {
+        if (Amount is not { } amount || (PerPerson is null && people != 1)) return null;
+        var unit = PerPerson == true ? amount : Math.Round(amount / people, 2, MidpointRounding.AwayFromZero);
+        return unit > 0 ? unit : null;
+    }
+}
 
 /// <summary>Los datos de una reserva tal como llegaron: nombre del campo → valor.</summary>
 public sealed record RawOrder(Dictionary<string, string> Fields, string Reference, string? SiteStatus, bool IsWooCommerce);
@@ -25,7 +40,7 @@ public static class WebOrderReader
 
     /// <summary>Datos que se pueden indicar en el FieldMap.</summary>
     public static readonly string[] FieldNames =
-        ["product", "date", "time", "people", "name", "firstName", "lastName", "email", "phone", "notes", "pickup", "reference"];
+        ["product", "date", "time", "people", "name", "firstName", "lastName", "email", "phone", "notes", "pickup", "reference", "totalPrice", "unitPrice", "currency"];
 
     // En orden de prioridad, sin tildes ni signos. Se comparan con el nombre del campo, solo o con el de su grupo (customer.name = customername).
     private static readonly Dictionary<string, string[]> Known = new()
@@ -43,6 +58,11 @@ public static class WebOrderReader
         ["pickup"] = ["pickupaddress", "pickuplocation", "pickuppoint", "pickup", "lugarpickup", "lugarderecogida", "hotelname", "hotel"],
         // "id" no está a propósito: en muchos formularios es el número del formulario, igual en todas las reservas.
         ["reference"] = ["bookingreference", "bookingid", "bookingnumber", "reservationid", "orderid", "ordernumber", "confirmationcode", "reference", "referencia"],
+        ["totalPrice"] = ["totalprice", "preciototal", "totalamount", "montototal", "grandtotal", "ordertotal", "bookingtotal", "totalapagar", "total"],
+        ["unitPrice"] = ["priceperperson", "precioporpersona", "unitprice", "preciounitario"],
+        // Puede ser por persona o el total: solo sirve solo si es una persona; si no, se pregunta una vez.
+        ["price"] = ["price", "precio", "tourprice", "amount", "monto", "importe"],
+        ["currency"] = ["currency", "currencycode", "moneda", "divisa"],
         ["status"] = ["bookingstatus", "orderstatus", "status"],
     };
 
@@ -182,7 +202,85 @@ public static class WebOrderReader
             Cut(Find(f, map, "product"), 200), date, ParseTime(Find(f, map, "time")) ?? timeInDate, ParsePeople(Find(f, map, "people")),
             Cut(first, 100), Cut(last, 100),
             email is { Length: <= 255 } && email.Contains('@') ? email : null,
-            Cut(Find(f, map, "phone"), 50), Cut(Find(f, map, "notes"), 1000), Cut(Find(f, map, "pickup"), 500));
+            Cut(Find(f, map, "phone"), 50), Cut(Find(f, map, "notes"), 1000), Cut(Find(f, map, "pickup"), 500),
+            PriceOf(f, map));
+    }
+
+    private static WebPrice? PriceOf(IReadOnlyDictionary<string, string> f, IReadOnlyDictionary<string, string> map)
+    {
+        bool Mapped(string name) => map.TryGetValue(name, out var path) && path.Length > 0;
+        string? text;
+        bool? perPerson;
+        if (Mapped("totalPrice") || Mapped("unitPrice"))
+        {
+            // Si la empresa indicó el campo y no llegó, no se usa otro precio sin avisar.
+            perPerson = !Mapped("totalPrice");
+            text = Find(f, map, perPerson.Value ? "unitPrice" : "totalPrice") ?? "";
+        }
+        else if (f.TryGetValue("line_items.total", out var line))
+        {
+            // WooCommerce: lo que se pagó por la línea, con descuentos e impuestos.
+            var tax = f.TryGetValue("line_items.total_tax", out var t) ? ParseMoney(t) : 0;
+            return new(ParseMoney(line) + tax, false, CurrencyOf(f, map, line, out _));
+        }
+        else if (FindPrice(f, "totalPrice") is { } total) (text, perPerson) = (total, false);
+        else if (FindPrice(f, "unitPrice") is { } unit) (text, perPerson) = (unit, true);
+        else if (FindPrice(f, "price") is { } price) (text, perPerson) = (price, null);
+        else return null;
+        var currency = CurrencyOf(f, map, text, out var known);
+        return new(known ? ParseMoney(text) : null, perPerson, currency);
+    }
+
+    /// <summary>Un "total" dentro de otro grupo puede ser de personas, impuestos o un depósito: solo valen los de la reserva.</summary>
+    private static string? FindPrice(IReadOnlyDictionary<string, string> f, string name)
+    {
+        string[] groups = ["price", "pricing", "precio", "booking", "order", "reservation", "reserva", "data"];
+        foreach (var known in Known[name])
+            foreach (var (key, value) in f.OrderBy(x => x.Key.Count(c => c == '.')))
+            {
+                var parts = key.Split('.');
+                if (Normalize(parts[^1]) == known && parts[..^1].All(p => groups.Contains(Normalize(p)))) return value;
+            }
+        return null;
+    }
+
+    /// <summary>Known es false si la web mandó una moneda que no se reconoce. Un "$" solo no dice cuál es.</summary>
+    private static string? CurrencyOf(IReadOnlyDictionary<string, string> f, IReadOnlyDictionary<string, string> map, string priceText, out bool known)
+    {
+        known = true;
+        if (Code(Find(f, map, "currency")) is { } code) return code;
+        if (Find(f, map, "currency") is { } other && other.Trim() != "$") known = false;
+        return Code(priceText);
+
+        static string? Code(string? s)
+        {
+            if (s is null) return null;
+            if (s.Contains('₡') || s.Contains("colon", StringComparison.OrdinalIgnoreCase)) return "CRC";
+            if (s.Contains('€')) return "EUR";
+            if (s.Contains("US$", StringComparison.OrdinalIgnoreCase)) return "USD";
+            var m = System.Text.RegularExpressions.Regex.Match(s, @"(?<![A-Za-z])[A-Za-z]{3}(?![A-Za-z])");
+            return m.Success ? m.Value.ToUpperInvariant() : null;
+        }
+    }
+
+    /// <summary>"80", "$1,250.00", "1.250,50" o "USD 80". Null si no es un solo número claro: "1.250" puede ser mil o uno con decimales.</summary>
+    public static decimal? ParseMoney(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s) || s.Contains('-')) return null;
+        var numbers = System.Text.RegularExpressions.Regex.Matches(s, @"\d[\d.,]*(?:[ \u00A0]\d{3}(?!\d)[\d.,]*)*");
+        if (numbers.Count != 1) return null;
+        var n = numbers[0].Value.Replace(" ", "").Replace("\u00A0", "").TrimEnd('.', ',');
+        int dot = n.LastIndexOf('.'), comma = n.LastIndexOf(',');
+        if (dot >= 0 && comma >= 0)
+            n = dot > comma ? n.Replace(",", "") : n.Replace(".", "").Replace(',', '.');
+        else if (n.Count(c => c is '.' or ',') > 1)
+            n = n.Replace(".", "").Replace(",", "");
+        else if (comma >= 0)
+            n = n.Length - comma - 1 == 3 ? n.Replace(",", "") : n.Replace(',', '.');
+        else if (dot >= 0 && n.Length - dot - 1 == 3)
+            return null;
+        return decimal.TryParse(n, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) && v < 1_000_000_000m
+            ? Math.Round(v, 2, MidpointRounding.AwayFromZero) : null;
     }
 
     private static string? Find(IReadOnlyDictionary<string, string> f, IReadOnlyDictionary<string, string> map, string name)

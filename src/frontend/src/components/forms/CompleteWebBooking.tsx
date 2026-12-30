@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import type { Availability, Paged, PickupInput, Tour, TourSummary, WebBooking } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { today, useFormat } from '../../lib/format';
+import { CurrencyInput } from '../inputs';
 import { Button, ErrorBanner, Field } from '../ui';
 import { PickupFields } from './PickupFields';
 import { PickupTimeSelect } from './PickupTimeSelect';
@@ -35,6 +36,8 @@ export function CompleteWebBooking({ booking: b, onDone, onCancel }: { booking: 
     email: b.email ?? '',
     phone: b.phone ?? '',
     notes: b.notes ?? '',
+    unitPrice: String(b.unitPrice ?? ''),
+    currencyCode: b.currencyCode ?? '',
   });
   const [pickup, setPickup] = useState<PickupInput>({ type: 'CUSTOM', address: b.pickup, notes: null });
   const [pickupTime, setPickupTime] = useState('');
@@ -50,8 +53,10 @@ export function CompleteWebBooking({ booking: b, onDone, onCancel }: { booking: 
   });
   const slot = slots.data?.find((s) => s.tourScheduleId === scheduleId);
   const needsPickup = tour.data?.offersPickup ?? false;
+  // Si la web mandó un precio que no se entiende, no se cambia por el del tour sin que alguien lo decida.
+  const priceOk = v.unitPrice === '' ? !b.sentPrice : Number(v.unitPrice) > 0;
   const ready =
-    !!slot?.bookable && Number(v.people) > 0 && v.firstName.trim() !== '' && (!needsPickup || pickup.type !== 'CUSTOM' || !!pickup.address?.trim());
+    !!slot?.bookable && priceOk && Number(v.people) > 0 && v.firstName.trim() !== '' && (!needsPickup || pickup.type !== 'CUSTOM' || !!pickup.address?.trim());
 
   const text = (key: keyof typeof v, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <Field label={label}>
@@ -72,6 +77,8 @@ export function CompleteWebBooking({ booking: b, onDone, onCancel }: { booking: 
         email: v.email || null,
         phone: v.phone || null,
         notes: v.notes || null,
+        unitPrice: v.unitPrice === '' ? null : Number(v.unitPrice),
+        currencyCode: v.currencyCode || slot?.currencyCode || null,
         pickup: needsPickup ? pickup : null,
         pickupTime: needsPickup && pickup.type !== 'OWN_WAY' ? pickupTime || null : null,
       });
@@ -121,6 +128,26 @@ export function CompleteWebBooking({ booking: b, onDone, onCancel }: { booking: 
           </select>
         </Field>
         {text('people', t('reservation.people'), { type: 'number', min: 1, max: 100 })}
+        <Field
+          label={t('websites.unitPrice')}
+          hint={b.sentPrice && b.unitPrice === null ? t('websites.priceUnclearHint') : b.sentPrice ? t('websites.priceFromSite') : t('websites.priceMissingHint')}
+        >
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={v.unitPrice}
+            placeholder={!b.sentPrice && slot ? String(slot.price) : undefined}
+            onChange={(e) => setV({ ...v, unitPrice: e.target.value })}
+          />
+        </Field>
+        <Field label={t('common.currency')}>
+          <CurrencyInput
+            value={v.currencyCode}
+            placeholder={slot?.currencyCode}
+            onChange={(e) => setV({ ...v, currencyCode: e.target.value.toUpperCase() })}
+          />
+        </Field>
         {text('firstName', t('user.firstName'), { maxLength: 100 })}
         {text('lastName', t('user.lastName'), { maxLength: 100 })}
         {text('email', t('common.email'), { type: 'email', maxLength: 255 })}

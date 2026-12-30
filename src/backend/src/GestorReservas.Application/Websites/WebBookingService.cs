@@ -12,16 +12,20 @@ namespace GestorReservas.Application.Websites;
 public sealed record ReceivedBooking(string Reference, string Result, string? Issue = null);
 
 /// <param name="Fields">Todo lo que mandó la web.</param>
+/// <param name="SentPrice">La web mandó un precio. Si UnitPrice (por persona) es null, no se entiende y hay que indicarlo.</param>
 public sealed record WebBookingDto(
     Guid WebsiteBookingId, Guid WebsiteConnectionId, string WebsiteName, string Reference, DateTime ReceivedAt, string Status,
     string? Issue, string? IssueDetail, Guid? ReservationId, string? Product, DateOnly? TourDate, string? StartTime, int? People,
     string? FirstName, string? LastName, string? Email, string? Phone, string? Notes, string? Pickup,
-    Guid? TourId, Guid? TourScheduleId, IReadOnlyDictionary<string, string> Fields);
+    Guid? TourId, Guid? TourScheduleId, IReadOnlyDictionary<string, string> Fields, bool SentPrice, decimal? UnitPrice, string? CurrencyCode);
 
-/// <summary>Los datos corregidos por una persona para crear la reserva. PickupTime solo la pone la operadora.</summary>
+/// <summary>
+/// Los datos corregidos por una persona para crear la reserva. PickupTime solo la pone la operadora. UnitPrice es el precio
+/// por persona de la web; sin él se usa el del tour. CurrencyCode null: la moneda del tour.
+/// </summary>
 public sealed record CompleteWebBookingRequest(
     Guid TourScheduleId, DateOnly TourDate, int People, string FirstName, string LastName, string? Email, string? Phone, string? Notes,
-    PickupRequest? Pickup, string? PickupTime = null);
+    PickupRequest? Pickup, string? PickupTime = null, decimal? UnitPrice = null, string? CurrencyCode = null);
 
 /// <summary>
 /// Otra petición ya creó la reserva. No es AppException a propósito: la transacción se deshizo y no se debe guardar nada más
@@ -46,11 +50,13 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
         public const string MissingPickup = "missing_pickup";
         public const string NotMapped = "product_not_mapped";
         public const string ScheduleUnknown = "schedule_unknown";
+        /// <summary>No se sabe si el precio es por persona o el total, o no se entiende.</summary>
+        public const string PriceUnclear = "price_unclear";
         public const string Changed = "changed_on_site";
         public const string Cancelled = "cancelled_on_site";
 
         /// <summary>Se pueden resolver solas cuando el administrador indica los campos o el tour del producto.</summary>
-        public static readonly string[] Retryable = [Processing, MissingProduct, MissingDate, MissingPeople, MissingName, MissingPickup, NotMapped, ScheduleUnknown];
+        public static readonly string[] Retryable = [Processing, MissingProduct, MissingDate, MissingPeople, MissingName, MissingPickup, NotMapped, ScheduleUnknown, PriceUnclear];
     }
 
     // ---------- Recibir ----------
@@ -170,6 +176,7 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
             : order.FirstName is null ? Issues.MissingName
             : schedule is null ? Issues.ScheduleUnknown
             : tour.OffersPickup && order.Pickup is null ? Issues.MissingPickup
+            : order.Price is not null && order.Price.UnitFor(order.People.Value) is null ? Issues.PriceUnclear
             : null;
         string? detail = null;
         if (issue is null)
@@ -178,7 +185,8 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
             try
             {
                 await CreateAsync(booking, site, new CompleteWebBookingRequest(schedule!.Value, order.Date!.Value, order.People!.Value,
-                    order.FirstName!, order.LastName ?? "", order.Email, order.Phone, order.Notes, pickup), ct);
+                    order.FirstName!, order.LastName ?? "", order.Email, order.Phone, order.Notes, pickup,
+                    UnitPrice: order.Price?.UnitFor(order.People.Value), CurrencyCode: order.Price?.CurrencyCode), ct);
                 return;
             }
             catch (AppException e)
@@ -210,7 +218,10 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
 
     private async Task<ReservationDto> CreateAsync(WebsiteBooking booking, WebsiteConnection site, CompleteWebBookingRequest r, CancellationToken ct)
     {
-        new Validator().Check(r.People is >= 1 and <= ReservationService.MaxParticipants, "people", $"Between 1 and {ReservationService.MaxParticipants}.").ThrowIfInvalid();
+        new Validator().Check(r.People is >= 1 and <= ReservationService.MaxParticipants, "people", $"Between 1 and {ReservationService.MaxParticipants}.")
+            .Check(r.UnitPrice is null or (> 0 and < 1_000_000_000m), "unitPrice", "Must be greater than zero.")
+            .Check(string.IsNullOrWhiteSpace(r.CurrencyCode) || (r.CurrencyCode.Length == 3 && r.CurrencyCode.All(char.IsAsciiLetter)), "currencyCode", "Use a 3-letter code.")
+            .ThrowIfInvalid();
         // La web solo da los datos de quien reserva; los demás se completan después si hace falta.
         var people = new List<ParticipantRequest>
         {
@@ -219,7 +230,8 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
         for (var i = 2; i <= r.People; i++) people.Add(new("Acompañante", (i - 1).ToString(CultureInfo.InvariantCulture), null, null, null));
 
         var online = site.PaymentMode == Codes.WebsitePayment.PaidOnline;
-        var origin = new WebsiteOrigin(site.Name, async (reservation, tct) =>
+        var origin = new WebsiteOrigin(site.Name, r.UnitPrice is { } p ? Math.Round(p, 2, MidpointRounding.AwayFromZero) : null,
+            string.IsNullOrWhiteSpace(r.CurrencyCode) ? null : r.CurrencyCode.ToUpperInvariant(), async (reservation, tct) =>
         {
             // Bloquea la fila hasta el final de la transacción: si otra persona ya la creó, esta reserva se deshace.
             var free = await db.WebsiteBookings.Where(b => b.WebsiteBookingId == booking.WebsiteBookingId && b.ReservationId == null)
@@ -306,6 +318,7 @@ public sealed class WebBookingService(IAppDbContext db, ICurrentUser user, Reser
         var (tour, schedule) = b.Status == Codes.WebBooking.Review && b.ReservationId is null ? await FindTourAsync(site.WebsiteConnectionId, o, ct) : (null, null);
         return new WebBookingDto(b.WebsiteBookingId, b.WebsiteConnectionId, site.Name, b.ExternalReference, b.ReceivedAt, b.Status,
             b.Issue, b.IssueDetail, b.ReservationId, o.Product, o.Date, o.Time?.ToString("HH:mm", CultureInfo.InvariantCulture), o.People,
-            o.FirstName, o.LastName, o.Email, o.Phone, o.Notes, o.Pickup, tour?.TourId, schedule, fields);
+            o.FirstName, o.LastName, o.Email, o.Phone, o.Notes, o.Pickup, tour?.TourId, schedule, fields,
+            o.Price is not null, o.People is { } n ? o.Price?.UnitFor(n) : null, o.Price?.CurrencyCode);
     }
 }

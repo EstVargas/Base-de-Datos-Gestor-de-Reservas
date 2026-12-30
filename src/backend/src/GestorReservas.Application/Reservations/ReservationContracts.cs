@@ -93,6 +93,9 @@ public sealed record ReservationSummary(
 
 /// <summary>De qué web conectada llegó la reserva. Solo lo ve la empresa dueña de la web.</summary>
 /// <param name="PaidOnline">Lo que el cliente ya le pagó a la operadora en su web; está descontado del balance.</param>
+/// <summary>El precio actual del tour, cuando la reserva trae otro desde una web y falta confirmarla.</summary>
+public sealed record TourPriceDto(decimal UnitPrice, string CurrencyCode);
+
 public sealed record ReservationWebsiteDto(string Name, string Reference, decimal? PaidOnline);
 
 /// <summary>AllianceId, ReservantCompanyId y ReservantName son null en una reserva directa de la operadora.</summary>
@@ -106,4 +109,4 @@ public sealed record ReservationDto(
     DateTime? ConfirmationDate, DateTime? CancellationDate, string? CancellationReason, DateTime CreatedAt,
     bool CanModify, IReadOnlyList<ParticipantDto> Participants, IReadOnlyList<StatusHistoryDto> History,
     PickupDto Pickup, bool OffersPickup, string? OperatorAddress, string? BranchAddress, ReservationPaymentDto Payment, bool CanManage,
-    ReservationWebsiteDto? Website = null);
+    ReservationWebsiteDto? Website = null, TourPriceDto? TourPrice = null);

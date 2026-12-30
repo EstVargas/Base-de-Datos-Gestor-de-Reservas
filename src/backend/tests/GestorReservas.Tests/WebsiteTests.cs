@@ -68,7 +68,30 @@ public sealed class WebOrderReaderTests
         var second = WebOrderReader.Extract(orders[1].Fields, NoMap, "DMY");
         Assert.Equal(("Kayak", 1, "Ana", "Mora"), (second.Product, second.People, second.FirstName, second.LastName));
         Assert.Equal(new DateOnly(2027, 1, 5), second.Date);
+        Assert.Equal((77m, "USD"), (second.Price!.UnitFor(1), second.Price.CurrencyCode));
     }
+
+    [Theory]
+    [InlineData("""{"total":"$130.00","personas":2}""", "65", null)]
+    [InlineData("""{"precio_total":"₡70.000,00","personas":2}""", "35000", "CRC")]
+    [InlineData("""{"price_per_person":65,"currency":"usd","people":2}""", "65", "USD")]
+    [InlineData("""{"price":{"total":100,"currency":"EUR"},"pax":3}""", "33.33", "EUR")]
+    [InlineData("""{"precio":"80","personas":1}""", "80", null)]
+    [InlineData("""{"precio":"80","personas":2}""", null, null)] // ¿por persona o total?
+    [InlineData("""{"total":"1.250","personas":1}""", null, null)]
+    [InlineData("""{"total":0,"personas":1}""", null, null)]
+    [InlineData("""{"total":50,"currency":"pesos","personas":1}""", null, null)]
+    public void Price_per_person(string body, string? unit, string? currency)
+    {
+        var o = Read(body);
+        Assert.NotNull(o.Price);
+        Assert.Equal(unit, o.Price.UnitFor(o.People!.Value)?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(currency, o.Price.CurrencyCode);
+    }
+
+    [Fact]
+    public void Totals_of_other_things_are_not_the_price() =>
+        Assert.Null(Read("""{"guests":{"total":3},"tax":{"amount":5},"deposit":{"amount":20}}""").Price);
 
     [Fact]
     public void A_form_id_is_not_a_booking_number()
@@ -96,11 +119,12 @@ public sealed class WebsiteTests(DatabaseFixture fx) : IAsyncLifetime
 
     public static string Woo(int id, string status, string date, params (string Name, int Qty)[] lines) => JsonSerializer.Serialize(new
     {
+        currency = "USD", total = "999.00",
         id, status, date_created = "2026-12-30T10:00:00", customer_note = "",
         billing = new { first_name = "Ana", last_name = "Mora", email = "ana@cliente.test", phone = "8888-0000" },
         line_items = lines.Select((l, i) => new
         {
-            id = i + 1, name = l.Name, product_id = 10 + i, quantity = l.Qty,
+            id = i + 1, name = l.Name, product_id = 10 + i, quantity = l.Qty, total = (l.Qty * 70).ToString() + ".00", total_tax = (l.Qty * 7).ToString() + ".00",
             meta_data = new[] { new { id = 1, key = "Fecha", value = date } },
         }),
     });
@@ -120,9 +144,9 @@ public sealed class WebsiteTests(DatabaseFixture fx) : IAsyncLifetime
         return Assert.Single(bookings);
     }
 
-    private static string Json(string reference, string product, DateOnly? date = null, int people = 2, string? status = null, string? hotel = null) =>
+    private static string Json(string reference, string product, DateOnly? date = null, int people = 2, string? status = null, string? hotel = null, object? total = null, string? currency = null, object? precio = null) =>
         JsonSerializer.Serialize(new { bookingId = reference, producto = product, fecha = (date ?? Day).ToString("yyyy-MM-dd"), personas = people,
-            nombre = "Ana Mora", correo = "ana@cliente.test", status, hotel });
+            nombre = "Ana Mora", correo = "ana@cliente.test", status, hotel, total, currency, precio });
 
     private async Task<(HttpClient Admin, WebsiteDto Site, string Key)> ConnectAsync(string mode = "FULL_AT_TOUR", bool reservant = false)
     {
@@ -308,6 +332,61 @@ public sealed class WebsiteTests(DatabaseFixture fx) : IAsyncLifetime
         // La operadora ve la reserva, pero no de qué web llegó.
         var op = await fx.ClientAsync("operator.a@test.local");
         Assert.Null((await op.GetFromJsonAsync<ReservationDto>($"/api/reservations/{id}"))!.Website);
+    }
+
+    [Fact]
+    public async Task Website_price_is_used_also_in_another_currency()
+    {
+        var s = await fx.NewScheduleAsync(10);
+        var (admin, site, key) = await ConnectAsync("PAID_ONLINE");
+        await MapAsync(admin, site, "Volcán", s);
+        await SendOneAsync(key, Json("V-1", "Volcán", total: "160.00"));
+        await SendOneAsync(key, Json("V-2", "Volcán", total: 80000, currency: "CRC"));
+        await SendOneAsync(key, Json("V-3", "Volcán"));
+        async Task<ReservationDto> Get(string reference) =>
+            (await admin.GetFromJsonAsync<ReservationDto>($"/api/reservations/{(await BookingAsync(admin, site, reference)).ReservationId}"))!;
+        var (a, b, c) = (await Get("V-1"), await Get("V-2"), await Get("V-3"));
+        Assert.Equal((80m, 160m, "USD", 0m, (decimal?)160m), (a.UnitPrice, a.TotalPrice, a.CurrencyCode, a.Payment.DueAtTour, a.Website!.PaidOnline));
+        Assert.Contains("USD 80.00 por persona; el del tour era USD 50.00", a.History[0].Notes);
+        Assert.Equal((40000m, "CRC"), (b.UnitPrice, b.CurrencyCode));
+        Assert.Equal((50m, "USD"), (c.UnitPrice, c.CurrencyCode)); // sin precio: el del tour
+        Assert.Equal("changed_on_site", (await SendOneAsync(key, Json("V-1", "Volcán", total: "170.00"))).Issue);
+    }
+
+    [Fact]
+    public async Task Ambiguous_price_is_asked_once_and_then_waiting_bookings_are_created()
+    {
+        var s = await fx.NewScheduleAsync(10);
+        var (admin, site, key) = await ConnectAsync();
+        await MapAsync(admin, site, "Volcán", s);
+        Assert.Equal("price_unclear", (await SendOneAsync(key, Json("Q-1", "Volcán", precio: 80))).Issue);
+        Assert.Equal("price_unclear", (await SendOneAsync(key, Json("Q-2", "Volcán", precio: 80))).Issue);
+        var one = await BookingAsync(admin, site, "Q-1");
+        Assert.Equal((true, (decimal?)null), (one.SentPrice, one.UnitPrice));
+        var byHand = await PostAsync<ReservationDto>(admin, $"/api/web-bookings/{one.WebsiteBookingId}/create",
+            new CompleteWebBookingRequest(s.TourScheduleId, Day, 2, "Ana", "Mora", null, null, null, null, UnitPrice: 40m));
+        Assert.Equal(80m, byHand.TotalPrice);
+        await PutAsync<WebsiteDto>(admin, $"/api/websites/{site.WebsiteConnectionId}",
+            new WebsiteRequest(site.Name, site.Url, site.BranchId, site.PaymentMode, FieldMap: new Dictionary<string, string> { ["unitPrice"] = "precio" }));
+        var id = (await BookingAsync(admin, site, "Q-2")).ReservationId;
+        Assert.Equal(160m, (await admin.GetFromJsonAsync<ReservationDto>($"/api/reservations/{id}"))!.TotalPrice);
+    }
+
+    [Fact]
+    public async Task Partner_commission_uses_the_website_price_and_the_operator_is_told()
+    {
+        var s = await fx.NewScheduleAsync(10);
+        var (admin, site, key) = await ConnectAsync("COMMISSION_PREPAID", reservant: true);
+        await MapAsync(admin, site, "Volcán", s);
+        await SendOneAsync(key, Json("G-1", "Volcán", total: 160));
+        var id = (await BookingAsync(admin, site, "G-1")).ReservationId;
+        var op = await fx.ClientAsync("operator.a@test.local");
+        var r = (await op.GetFromJsonAsync<ReservationDto>($"/api/reservations/{id}"))!;
+        Assert.Equal((160m, 16m, 144m), (r.TotalPrice, r.CommissionAmount, r.Payment.DueAtTour));
+        Assert.Equal(new TourPriceDto(50m, "USD"), r.TourPrice);
+        Assert.DoesNotContain(site.Name, r.History[0].Notes);
+        // La alianza es solo en USD: con otra moneda no se inventa un cambio.
+        Assert.Equal("review", (await SendOneAsync(key, Json("G-2", "Volcán", total: 80000, currency: "CRC"))).Result);
     }
 
     [Fact]

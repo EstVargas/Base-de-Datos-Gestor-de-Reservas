@@ -751,7 +751,7 @@
       },
       "custom": {
         "title": "Web a la medida:",
-        "text": "desde el servidor de la web, envíe cada reserva por POST a la dirección, en JSON: bookingId, tour, date (AAAA-MM-DD), time, people, name, email, phone, pickup y notes."
+        "text": "desde el servidor de la web, envíe cada reserva por POST a la dirección, en JSON: bookingId, tour, date (AAAA-MM-DD), time, people, name, email, phone, pickup, notes, totalPrice (total de la reserva) y currency."
       }
     },
     "nameHint": "Para reconocerla en las reservas.",
@@ -788,7 +788,10 @@
       "phone": "Teléfono",
       "pickup": "Lugar de pick up",
       "notes": "Notas",
-      "reference": "Número de reserva"
+      "reference": "Número de reserva",
+      "totalPrice": "Precio total",
+      "unitPrice": "Precio por persona",
+      "currency": "Moneda"
     },
     "issue": {
       "processing": "No se terminó de procesar. Complétela a mano.",
@@ -801,13 +804,20 @@
       "schedule_unknown": "No está claro a qué hora es el tour.",
       "changed_on_site": "Cambió en la web después de creada. Revise la reserva y haga el cambio si corresponde.",
       "cancelled_on_site": "Se canceló en la web. Cancele la reserva aquí si corresponde.",
-      "validation": "Hay datos que no son válidos."
+      "validation": "Hay datos que no son válidos.",
+      "price_unclear": "No está claro si el precio es por persona o el total. Un administrador puede indicarlo una vez en Editar, «Datos que manda la web».",
+      "currency_not_allowed": "La alianza no trabaja en la moneda del precio de la web. Indique el precio en una moneda de la alianza."
     },
     "inSite": "En la web: {{value}}",
     "pickupLater": "Opcional: si no la pone, la reserva queda por confirmar.",
     "rawData": "Todo lo que mandó la web",
     "from": "Web: {{name}}",
     "origin": "Llegó de la web",
-    "reference": "Número en la web: {{value}}"
+    "reference": "Número en la web: {{value}}",
+    "unitPrice": "Precio por persona",
+    "priceFromSite": "El de la web.",
+    "priceUnclearHint": "La web mandó un precio, pero no está claro si es por persona o el total.",
+    "priceMissingHint": "La web no lo mandó. Vacío: el precio del tour.",
+    "otherPrice": "Esta reserva llegó desde una web con un precio de {{price}} por persona. El precio del tour es {{tour}}."
   }
 }

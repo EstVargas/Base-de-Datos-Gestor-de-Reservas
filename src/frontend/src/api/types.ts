@@ -488,6 +488,8 @@ export interface Pickup {
 export interface Reservation {
   /** De qué web conectada llegó. Solo lo ve la empresa dueña de la web. */
   website: { name: string; reference: string; paidOnline: number | null } | null;
+  /** Precio actual del tour, si la reserva llegó de una web con otro y falta confirmarla. */
+  tourPrice: { unitPrice: number; currencyCode: string } | null;
   reservationId: string;
   status: string;
   /** Null en una reserva directa de la operadora, igual que reservantCompanyId y reservantName. */
@@ -675,4 +677,8 @@ export interface WebBooking {
   tourId: string | null;
   tourScheduleId: string | null;
   fields: Record<string, string>;
+  /** La web mandó un precio. Si unitPrice (por persona) es null, hay que indicarlo. */
+  sentPrice: boolean;
+  unitPrice: number | null;
+  currencyCode: string | null;
 }
